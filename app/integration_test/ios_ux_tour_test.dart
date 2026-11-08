@@ -1337,9 +1337,141 @@ class _Tour {
       ];
       await shot('drawer-ios-sheet', '抽屉 ⋯ 表');
       await back(1000);
+      await folderLayouts(out);
       await home();
     });
     debugPrint('DRAWER_IOS ${jsonEncode(out)}');
+  }
+
+  /// A test folder seeded in this throwaway simulator's own preferences (folders live on the
+  /// phone only; no UI, nothing sent to the host) with two existing conversations, then each
+  /// grouping: the folder block comes before the ordinary rows and its members aren't repeated
+  /// below. The folder is removed and the grouping restored afterwards.
+  Future<void> folderLayouts(Map<String, Object?> out) async {
+    if (find.byType(SessionsDrawer).hitTestable().evaluate().isEmpty) await openDrawer();
+    await frames(800);
+    final container = ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
+    final views = container.read(drawerViewProvider.notifier);
+    await views.ready();
+    final was = container.read(drawerViewProvider).layout;
+    String idOf(Element e) => (e.widget.key! as ValueKey<String>).value.substring('session-'.length);
+    // Rows keyed like conversations that aren't one: 「展开其余」 (session-more, one per group) and
+    // the section labels recorded with '@'.
+    bool isConversation(String id) => id != 'more' && !id.startsWith('@');
+    String tail(String id) => id.length <= 6 ? id : id.substring(id.length - 6);
+    // A row's own text (for the log only: which row repeats; titles stay on the Mac).
+    String titleOf(String id) {
+      final f = find.byKey(ValueKey('session-$id'));
+      if (f.evaluate().isEmpty) return '?';
+      final t = find.descendant(of: f.first, matching: find.byType(Text)).evaluate();
+      return t.isEmpty ? '?' : ((t.first.widget as Text).data ?? '?');
+    }
+
+    final ids = <String>[];
+    for (final e in find.byElementPredicate(_isSessionTile).evaluate()) {
+      final id = idOf(e);
+      if (!ids.contains(id)) ids.add(id);
+    }
+    if (ids.length < 3) {
+      out['folder'] = 'skipped: fewer than 3 conversations';
+      return;
+    }
+    // Two from the middle of the visible list: not the first (the one swiped above).
+    final members = ids.sublist(1, 3);
+    final folderId = await views.createFolder('测试文件夹', sessionIds: members);
+    if (folderId == null) throw StateError('createFolder returned null');
+    await frames(1500);
+    final results = <String, Object?>{};
+    try {
+      for (final (layout, name) in [
+        (DrawerLayout.tree, 'workspace'),
+        (DrawerLayout.nested, 'workspace-tree'),
+        (DrawerLayout.time, 'single-list'),
+      ]) {
+        await views.setLayout(layout);
+        await frames(1800);
+        final lists = find.descendant(
+          of: find.byType(SessionsDrawer),
+          matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
+        );
+        ScrollableState? list;
+        for (final e in lists.evaluate()) {
+          final st = (e as StatefulElement).state as ScrollableState;
+          if (list == null || st.position.maxScrollExtent > list.position.maxScrollExtent) list = st;
+        }
+        if (list == null) throw StateError('no drawer list');
+        list.position.jumpTo(0);
+        await frames(600);
+        // Walk the whole list: where (in list coordinates) the header and each row appear.
+        double? header;
+        final rows = <String, Set<int>>{};
+        final inFolder = <String>{};
+        for (var at = 0.0; ; at += 250) {
+          list.position.jumpTo(math.min(at, list.position.maxScrollExtent));
+          await frames(350);
+          final offset = list.position.pixels;
+          final h = find.byKey(ValueKey('folder-$folderId'));
+          if (header == null && h.evaluate().isNotEmpty) header = tester.getRect(h.first).top + offset;
+          for (final k in ['folders-label']) {
+            final f = find.byKey(ValueKey(k));
+            if (f.evaluate().isNotEmpty) (rows['@$k'] ??= {}).add((tester.getRect(f.first).top + offset).round());
+          }
+          final body = find.byKey(ValueKey('folder-body-$folderId'));
+          for (final e in find.byElementPredicate(_isSessionTile).evaluate()) {
+            final y = (tester.getRect(find.byElementPredicate((x) => x == e)).top + offset).round();
+            (rows[idOf(e)] ??= {}).add(y);
+            if (body.evaluate().isNotEmpty &&
+                find.descendant(of: body, matching: find.byElementPredicate((x) => x == e)).evaluate().isNotEmpty) {
+              inFolder.add(idOf(e));
+            }
+          }
+          if (at >= list.position.maxScrollExtent) break;
+        }
+        // Distinct places a row sits (a few points of jitter between steps are one place).
+        int places(Set<int> ys) {
+          final sorted = ys.toList()..sort();
+          var n = 0;
+          int? last;
+          for (final y in sorted) {
+            if (last == null || y - last > 8) n++;
+            last = y;
+          }
+          return n;
+        }
+
+        final firstOther = [
+          for (final entry in rows.entries)
+            if (!members.contains(entry.key) && isConversation(entry.key)) entry.value.reduce(math.min),
+        ].fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+        results[name] = {
+          'header': header != null,
+          'headerAboveRows': header != null && (firstOther == null || header < firstOther),
+          'membersInFolder': members.where(inFolder.contains).length,
+          'memberPlaces': {for (final m in members) tail(m): places(rows[m] ?? {})},
+          'duplicates': [
+            for (final e in rows.entries)
+              if (isConversation(e.key) && places(e.value) > 1)
+                {
+                  'id': tail(e.key),
+                  'member': members.contains(e.key),
+                  'ys': (e.value.toList()..sort()),
+                  'title': titleOf(e.key),
+                },
+          ],
+          'rows': rows.keys.where(isConversation).length,
+          'moreRows': places(rows['more'] ?? {}),
+          'foldersLabelAboveHeader': header != null && (rows['@folders-label']?.reduce(math.min) ?? 1 << 30) < header,
+        };
+        list.position.jumpTo(0);
+        await frames(900);
+        await shot('drawer-ios-folder-$name', '抽屉：测试文件夹在「$name」分组下');
+      }
+    } finally {
+      await views.deleteFolder(folderId);
+      await views.setLayout(was);
+      await frames(800);
+    }
+    out['folder'] = results;
   }
 
   Future<void> landscape() async {
