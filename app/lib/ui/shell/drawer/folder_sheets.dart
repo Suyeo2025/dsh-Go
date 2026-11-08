@@ -51,40 +51,44 @@ class DrawerViewSheet extends ConsumerWidget {
               ),
               Padding(
                 padding: _groupMargin.copyWith(bottom: 16),
+                // DSH Web's 最近更新 / 手动排序, and this app's 创建时间.
                 child: SegmentedPill<DrawerSort>(
                   segments: [
-                    PillSegment(DrawerSort.activity, l10n.shellRecentActivity),
+                    PillSegment(DrawerSort.activity, l10n.smUiSortUpdated),
+                    PillSegment(DrawerSort.manual, l10n.smUiSortManual),
                     PillSegment(DrawerSort.created, l10n.shellCreatedTime),
                   ],
                   selected: sort,
-                  onChanged: (value) => ref.read(drawerViewProvider.notifier).setSort(value),
+                  onChanged: (value) => ref
+                      .read(drawerViewProvider.notifier)
+                      // 手动排序 starts from the order on screen.
+                      .setSort(value, seed: value == DrawerSort.manual ? drawerGroupOrders(ref.read) : const {}),
                 ),
               ),
               SheetGroup(
                 margin: _groupMargin,
                 children: [
-                  // iOS groups by workspace only: no folders to make or manage;
-                  // a new group is a workspace (the switcher's same flow).
-                  if (!drawerFoldersShown)
-                    ListPageRow(
-                      icon: AppIcons.newFolder,
-                      title: l10n.remoteWorkspaceAdd,
-                      chevron: false,
-                      onTap: () => Navigator.of(context).pop(DrawerViewAction.addWorkspace),
-                    ),
-                  if (drawerFoldersShown)
-                    ListPageRow(
-                      icon: AppIcons.newFolder,
-                      title: l10n.shellNewFolder,
-                      chevron: false,
-                      onTap: () => Navigator.of(context).pop(DrawerViewAction.newFolder),
-                    ),
-                  if (drawerFoldersShown && hasFolders)
+                  // A folder: this phone's own grouping.
+                  ListPageRow(
+                    icon: AppIcons.newFolder,
+                    title: l10n.shellNewFolder,
+                    chevron: false,
+                    onTap: () => Navigator.of(context).pop(DrawerViewAction.newFolder),
+                  ),
+                  if (hasFolders)
                     ListPageRow(
                       icon: AppIcons.manageFolders,
                       title: l10n.shellManageFolders,
                       onTap: () => Navigator.of(context).pop(DrawerViewAction.manageFolders),
                     ),
+                  // A workspace: a directory on the Host, as on DSH Web (the
+                  // switcher's same flow).
+                  ListPageRow(
+                    icon: AppIcons.add,
+                    title: l10n.remoteWorkspaceAdd,
+                    chevron: false,
+                    onTap: () => Navigator.of(context).pop(DrawerViewAction.addWorkspace),
+                  ),
                   ListPageRow(
                     icon: AppIcons.archive,
                     title: l10n.shellArchived,

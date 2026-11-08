@@ -1,7 +1,8 @@
-// Dragging rows in the workspace tree: where a drop may land (its own group
-// only; the pinned zone follows its neighbours), what it asks of the Host
-// (`moveSession(workspace, id, beforeId)`), and the 「排序没有保存」 notice with
-// 重试 when the Host doesn't take it.
+// Dragging rows in the workspace groups (手动排序 only): where a drop may land
+// (its own group only; the pinned zone follows its neighbours), the order
+// kept on this phone (never `workspace/insertSessionBefore`: DSH Web keeps
+// its own and reads no Host order), the pin on the Host across the pinned
+// zone, and putting the pin back.
 //
 //   flutter test test/drawer/reorder_test.dart
 
@@ -9,11 +10,22 @@ import 'package:dsh_app/state/drawer_view_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/shell/drawer/drawer_list.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'sm_ui_support.dart';
 
 const _tree = DrawerView(loaded: true, layout: DrawerLayout.tree);
+
+/// 手动排序, w1 kept as c, a, b.
+const _manual = DrawerView(
+  loaded: true,
+  layout: DrawerLayout.tree,
+  sort: DrawerSort.manual,
+  manualOrder: {
+    'w1': ['c', 'a', 'b'],
+  },
+);
 
 TreeSlot _head(String g) => TreeSlot(groupId: g, header: true);
 TreeSlot _row(String g, String id, {bool pinned = false}) => TreeSlot(groupId: g, sessionId: id, pinned: pinned);
@@ -50,12 +62,11 @@ Future<void> _drag(WidgetTester tester, String id, double dy) async {
   await settleActions(tester);
 }
 
-/// Lets the 「排序没有保存」 notice run out (it times out once it is in).
-Future<void> _noticeGone(WidgetTester tester) async {
-  for (var i = 0; i < 8; i++) {
-    await tester.pump(const Duration(seconds: 1));
-  }
-  await settleActions(tester);
+/// w1's rows top to bottom.
+List<String> _order(WidgetTester tester) {
+  final ids = ['a', 'b', 'c'];
+  ids.sort((x, y) => tester.getTopLeft(smTitle(x)).dy.compareTo(tester.getTopLeft(smTitle(y)).dy));
+  return ids;
 }
 
 void main() {
@@ -87,107 +98,78 @@ void main() {
     });
   });
 
-  testWidgets('a long press lifts a row; dropped lower in its group, the Host gets that order', (tester) async {
+  testWidgets('手动排序: a long press lifts a row; the order is kept on this phone, nothing sent', (tester) async {
     final registry = _registry();
-    await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
+    final container = await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _manual);
+    expect(_order(tester), ['c', 'a', 'b']);
     // c, a, b: a goes below b (to the end).
     await _drag(tester, 'a', 60);
-    expect(registry.moves, [('w1', 'a', null)]);
-    expect(registry.state.byId('w1')!.sessionIds, ['c', 'b', 'a']);
+    expect(container.read(drawerViewProvider).manualOrder['w1'], ['c', 'b', 'a']);
+    expect(_order(tester), ['c', 'b', 'a']);
     // c, b, a: a goes back to the top, before c.
     await _drag(tester, 'a', -100);
-    expect(registry.moves.last, ('w1', 'a', 'c'));
+    expect(container.read(drawerViewProvider).manualOrder['w1'], ['a', 'c', 'b']);
+    // DSH Web reads no Host order: workspace/insertSessionBefore is never sent.
+    expect(registry.moves, isEmpty);
   });
 
-  testWidgets('dropped in another workspace: nothing is sent, it springs back', (tester) async {
+  testWidgets('最近更新: no drag; a long press is the actions, the rows newest first', (tester) async {
     final registry = _registry();
-    await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
-    await _drag(tester, 'a', 140);
+    final pressed = <String>[];
+    await pumpSmList(
+      tester,
+      sessions: _sessions,
+      workspaces: registry,
+      view: _tree,
+      onLongPress: (s) => pressed.add(s.sessionId),
+    );
+    expect(_order(tester), ['a', 'b', 'c']);
+    await _drag(tester, 'a', 60);
+    expect(_order(tester), ['a', 'b', 'c']);
+    expect(pressed, ['a']);
     expect(registry.moves, isEmpty);
+  });
+
+  testWidgets('dropped in another workspace: nothing changes, it springs back', (tester) async {
+    final registry = _registry();
+    final container = await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _manual);
+    await _drag(tester, 'a', 140);
+    expect(container.read(drawerViewProvider).manualOrder['w1'], ['c', 'a', 'b']);
     expect(registry.pins, isEmpty);
   });
 
-  testWidgets('the Host does not take it: 排序没有保存, and 重试 asks again', (tester) async {
-    final registry = _registry()..moveSaves = false;
-    await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
-    await _drag(tester, 'a', 60);
-    expect(registry.moves, [('w1', 'a', null)]);
-    expect(find.text('排序没有保存'), findsOneWidget);
-    registry.moveSaves = true;
-    // The notice has slid in.
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('重试'));
-    await settleActions(tester);
-    expect(registry.moves, [('w1', 'a', null), ('w1', 'a', null)]);
-  });
-
-  testWidgets('dragged above the pinned row: pinned first, then moved', (tester) async {
+  testWidgets('dragged above the pinned row: pinned on the Host, the order kept here', (tester) async {
     final registry = _registry(pinned: ['c']);
-    await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
+    final container = await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _manual);
     // Pinned zone: c; then a, b. Drag b over c.
     await _drag(tester, 'b', -100);
     expect(registry.pins, [('b', true)]);
-    expect(registry.moves, [('w1', 'b', 'c')]);
-    // Saved: the pin stays, nothing is undone later either.
+    expect(registry.moves, isEmpty);
+    expect(container.read(drawerViewProvider).manualOrder['w1']!.indexOf('b'), 0);
     await tester.pump(const Duration(seconds: 6));
-    expect(registry.pins, [('b', true)]);
     expect(registry.state.pinnedSessionIds, contains('b'));
   });
 
-  group('across the pinned zone, the order not saved', () {
-    testWidgets('no 重试: the pin goes back as it was', (tester) async {
-      final registry = _registry(pinned: ['c'])..moveSaves = false;
-      await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
-      await _drag(tester, 'b', -100);
-      expect(registry.pins, [('b', true)]);
-      expect(find.text('排序没有保存'), findsOneWidget);
-      // The notice goes by itself.
-      await _noticeGone(tester);
-      expect(registry.pins, [('b', true), ('b', false)]);
-      expect(registry.state.pinnedSessionIds, ['c']);
-      expect(find.text('置顶状态没有恢复'), findsNothing);
-    });
-
-    testWidgets('dragged out of it: pinned again', (tester) async {
-      final registry = _registry(pinned: ['c', 'a'])..moveSaves = false;
-      await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
-      // Pinned zone: c, a (the Host's order); then b. Drag a below b.
-      await _drag(tester, 'a', 60);
-      expect(registry.pins, [('a', false)]);
-      await _noticeGone(tester);
-      expect(registry.pins, [('a', false), ('a', true)]);
-      expect(registry.state.pinnedSessionIds, containsAll(['a', 'c']));
-    });
-
-    testWidgets('重试 saves it: the pin stays', (tester) async {
-      final registry = _registry(pinned: ['c'])..moveSaves = false;
-      await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
-      await _drag(tester, 'b', -100);
-      registry.moveSaves = true;
-      await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.text('重试'));
-      await settleActions(tester);
-      await tester.pump(const Duration(seconds: 6));
-      expect(registry.moves, [('w1', 'b', 'c'), ('w1', 'b', 'c')]);
-      expect(registry.pins, [('b', true)]);
-      expect(registry.state.pinnedSessionIds, contains('b'));
-    });
-
-    testWidgets('the pin can\'t be put back either: 置顶状态没有恢复', (tester) async {
-      final registry = _registry(pinned: ['c'])..moveSaves = false;
-      await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
-      await _drag(tester, 'b', -100);
-      registry.pinFails = true;
-      await _noticeGone(tester);
-      expect(registry.pins, [('b', true), ('b', false)]);
-      expect(find.text('置顶状态没有恢复'), findsOneWidget);
-    });
+  testWidgets('revertDropPin: the pin back as it was; when that fails too, 置顶状态没有恢复', (tester) async {
+    final registry = _registry(pinned: ['c', 'b']);
+    final container = await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _manual);
+    await revertDropPin(container.read, 'b', pinned: true);
+    expect(registry.pins, [('b', false)]);
+    // Already back: nothing to undo.
+    await revertDropPin(container.read, 'b', pinned: true);
+    expect(registry.pins, [('b', false)]);
+    registry.pinFails = true;
+    final messenger = tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).last);
+    await revertDropPin(container.read, 'c', pinned: true, messenger: messenger);
+    await tester.pump();
+    expect(find.text('置顶状态没有恢复'), findsOneWidget);
   });
 
   testWidgets('a read-only list cannot drag: a long press does nothing to the order', (tester) async {
     final registry = RecordingWorkspaces(const WorkspacesState(status: WorkspacesStatus.loading, workspaces: []));
-    await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _tree);
+    final container = await pumpSmList(tester, sessions: _sessions, workspaces: registry, view: _manual);
     await _drag(tester, 'a', 60);
     expect(registry.moves, isEmpty);
+    expect(container.read(drawerViewProvider).manualOrder['w1'], ['c', 'a', 'b']);
   });
 }

@@ -137,14 +137,14 @@ void main() {
       expect(container.read(drawerViewProvider).collapsedWorkspaces, isEmpty);
     });
 
-    testWidgets('a folder key: the time layout, that folder open, the others closed', (tester) async {
+    testWidgets('a folder key: that folder open, the others closed; the layout stays', (tester) async {
       final container = await _pumpOutline(
         tester,
         view: const DrawerView(loaded: true, layout: DrawerLayout.tree, folders: _folders),
       );
       await _tapKey(tester, 'outline-folder-f2');
       final view = container.read(drawerViewProvider);
-      expect(view.layout, DrawerLayout.time);
+      expect(view.layout, DrawerLayout.tree, reason: 'folders head either layout');
       expect(view.byId('f2')!.collapsed, isFalse);
       expect(view.byId('f1')!.collapsed, isTrue);
     });

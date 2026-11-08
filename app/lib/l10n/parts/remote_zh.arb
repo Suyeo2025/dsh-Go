@@ -805,7 +805,7 @@
       }
     }
   },
-  "remoteWorkspaceRemoveBody": "文件夹和对话都会保留",
+  "remoteWorkspaceRemoveBody": "主机上的文件夹和对话都会保留，这些对话会归到「未分组」",
   "remoteWorkspaceRemove": "移除",
   "remoteWorkspace": "工作区",
   "remoteWorkspaceNewChatHere": "在这里新建对话",

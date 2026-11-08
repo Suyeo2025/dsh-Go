@@ -1278,8 +1278,9 @@ class _Tour {
     debugPrint('V3_UI ${jsonEncode(out)}');
   }
 
-  /// 926613a9: on iOS the drawer groups by DSH workspace only — swipe keys pin / archive (no
-  /// 文件夹), the ⋯ sheet has no folders and no view segments, the segments read 按时间 / 按工作区.
+  /// The drawer on iOS, aligned with DSH Web: folders kept (swipe keys 置顶 / 文件夹 / 归档),
+  /// the ⋯ sheet has 新建文件夹 and 添加工作区 and the sort (最近更新 / 手动排序 / 创建时间) but no
+  /// view segments; the segments at the top read 按工作区 / 按工作区树 / 单列表.
   Future<void> drawerIos() async {
     final out = <String, Object?>{};
     List<String> texts(Finder scope) => [
@@ -1295,6 +1296,7 @@ class _Tour {
       out['segments'] = {
         'time': find.text(l.smUiLayoutTime).evaluate().isNotEmpty,
         'tree': find.text(l.smUiLayoutTree).evaluate().isNotEmpty,
+        'nested': find.text(l.smUiLayoutNested).evaluate().isNotEmpty,
       };
       final swipes = find.descendant(of: find.byType(SessionsDrawer), matching: find.byType(SwipeActions));
       out['swipeRows'] = swipes.evaluate().length;
@@ -1314,10 +1316,10 @@ class _Tour {
               .isNotEmpty)
             t,
       ];
-      await shot('drawer-ios-swipe', '抽屉：左滑一行（置顶 / 归档）');
+      await shot('drawer-ios-swipe', '抽屉：左滑一行（置顶 / 文件夹 / 归档）');
       await tester.timedDrag(row, const Offset(110, 0), const Duration(milliseconds: 600));
       await frames(800);
-      await shot('drawer-ios-segments', '抽屉：按时间 / 按工作区');
+      await shot('drawer-ios-segments', '抽屉：按工作区 / 按工作区树 / 单列表');
       final view = find.byType(DrawerViewButton);
       if (!await reveal(view)) throw StateError('no ⋯ key');
       final before = texts(find.byType(MaterialApp)).toSet();
@@ -1329,6 +1331,10 @@ class _Tour {
       out['sheetHasFolder'] = sheet.any((t) => t.contains('文件夹'));
       out['sheetHasViewSegments'] =
           sheet.contains(l.smUiLayoutTime) || sheet.contains(l.smUiLayoutTree) || sheet.contains('视图');
+      out['sheetSorts'] = [
+        for (final t in [l.smUiSortUpdated, l.smUiSortManual, l.shellCreatedTime])
+          if (sheet.contains(t)) t,
+      ];
       await shot('drawer-ios-sheet', '抽屉 ⋯ 表');
       await back(1000);
       await home();

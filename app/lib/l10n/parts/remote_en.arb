@@ -371,7 +371,7 @@
   "remoteWorkspaceName": "Workspace name",
   "remoteWorkspaceNameRequired": "Give it a name",
   "remoteWorkspaceRemoveTitle": "Remove “{name}”?",
-  "remoteWorkspaceRemoveBody": "Folder and chats stay",
+  "remoteWorkspaceRemoveBody": "The folder and its chats stay on the host; the chats move to Ungrouped",
   "remoteWorkspaceRemove": "Remove",
   "remoteWorkspace": "Workspace",
   "remoteWorkspaceNewChatHere": "New chat here",

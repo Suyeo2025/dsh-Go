@@ -10,6 +10,7 @@ import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/shell/drawer/swipe_actions.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../shell/golden_harness.dart' show FakeSessions;
@@ -153,7 +154,8 @@ void main() {
       tester,
       sessions: _sessions,
       workspaces: registry,
-      view: const DrawerView(loaded: true, layout: DrawerLayout.tree),
+      // 手动排序: rows drag.
+      view: const DrawerView(loaded: true, layout: DrawerLayout.tree, sort: DrawerSort.manual),
     );
     await _swipeRow(tester, 's1', -160);
     expect(_swipe(tester, 's1').isOpen, isTrue);
@@ -169,6 +171,9 @@ void main() {
     await gesture.up();
     await settleActions(tester);
     expect(_swipe(tester, 's1').isOpen, isFalse);
-    expect(registry.moves, [('w1', 's1', 's3')]);
+    // Moved, kept on this phone (no Host write).
+    expect(registry.moves, isEmpty);
+    final container = ProviderScope.containerOf(tester.element(smTitle('s1')));
+    expect(container.read(drawerViewProvider).manualOrder['w1']?.first, isNot('s1'));
   });
 }

@@ -14,10 +14,10 @@
       "seconds": {"type": "int"}
     }
   },
-  "smUiLayoutTime": "By time",
-  "smUiLayoutTree": "By workspace",
+  "smUiLayoutTime": "List",
+  "smUiLayoutTree": "Workspaces",
   "smUiLayoutFilterHint": "Clear the filter to switch",
-  "smUiOtherChats": "Other chats",
+  "smUiOtherChats": "Ungrouped",
   "smUiWorkspaceRunning": "{n} running",
   "@smUiWorkspaceRunning": {
     "placeholders": {
@@ -40,5 +40,16 @@
   "smUiMoreActions": "More actions",
   "smUiDragToReorder": "Drag to reorder",
   "smUiPinNotRestored": "Pin state not restored",
-  "smUiFoldersRetired": "Folders have given way to workspaces: chats are grouped by workspace, in sync with DSH Web. Your old folders are still saved on this device."
+  "smUiLayoutNested": "Tree",
+  "smUiSortUpdated": "Recently updated",
+  "smUiSortManual": "Manual",
+  "smUiShowLess": "Show less",
+  "smUiWorkspaceNewChat": "New chat in this workspace",
+  "smUiWorkspaceMore": "Workspace actions",
+  "smUiShowMore": "Show {n} more",
+  "@smUiShowMore": {
+    "placeholders": {
+      "n": {"type": "int"}
+    }
+  }
 }

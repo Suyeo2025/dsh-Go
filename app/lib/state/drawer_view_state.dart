@@ -8,19 +8,18 @@
 // per host, in shared preferences — like the workspace pins and groups in
 // workspaces_state.dart. A conversation is in at most one folder.
 //
-// On iOS ([drawerFoldersShown] false) the one way to group conversations is
-// the Host's workspaces, the grouping DSH Web shows too: folders are neither
-// shown nor offered there, and a host's stored folders are kept untouched.
+// Folders show in both layouts the same way: 置顶, the folders, then the rest
+// (by day, or by workspace). A conversation in a folder shows only there.
 
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
-import '../platform/platform_caps.dart';
 import 'bots_state.dart';
 import 'hosts_state.dart';
 import 'read_list_cache.dart';
@@ -31,55 +30,6 @@ import 'sessions_state.dart';
 import 'workspaces_state.dart';
 
 // ── Folders ──────────────────────────────────────────────────────────────────
-
-/// Whether this phone's own folders take part in the drawer: not on iOS,
-/// where conversations are grouped by the Host's workspaces only (synced
-/// with DSH Web). Stored folders stay in the preferences either way.
-bool get drawerFoldersShown => !isRemoteOnlyPlatform;
-
-/// The once-only note that folders gave way to workspaces, shown on iOS
-/// where a host still has stored folders. False once closed (on this phone,
-/// for every host).
-class FoldersRetiredNoticeController extends Notifier<bool> {
-  static const _key = 'drawer.folders_retired_notice_closed';
-
-  @override
-  bool build() {
-    if (drawerFoldersShown) return false;
-    unawaited(_load());
-    return false;
-  }
-
-  /// Null until the stored choice is read.
-  bool? _closed;
-
-  Future<void> _load() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      _closed = prefs.getBool(_key) ?? false;
-    } catch (_) {
-      _closed = false;
-    }
-    if (ref.mounted && !_closed!) state = true;
-  }
-
-  Future<void> close() async {
-    _closed = true;
-    state = false;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_key, true);
-    } catch (_) {
-      // Closed for this run.
-    }
-  }
-}
-
-/// True while the note may show (iOS, not closed); the drawer shows it only
-/// where the host has stored folders.
-final foldersRetiredNoticeProvider = NotifierProvider<FoldersRetiredNoticeController, bool>(
-  FoldersRetiredNoticeController.new,
-);
 
 /// One user folder. [tint] indexes `DshColors.identity` (0–7); [emoji]
 /// replaces the folder glyph. Neither: the plain folder glyph.
@@ -148,23 +98,32 @@ class DrawerFolder {
   );
 }
 
-/// The drawer's list order.
+/// The drawer's list order (DSH Web's 排序方式, plus 创建时间).
 enum DrawerSort {
-  /// Latest activity first (the host's `updatedAt`).
+  /// 最近更新: latest activity first (the host's `updatedAt`), as DSH Web.
   activity,
 
-  /// Newest conversation first (time of its first event).
+  /// 创建时间: newest conversation first (time of its first event).
   created,
+
+  /// 手动排序: inside a workspace group, the order dragged on this phone
+  /// ([DrawerView.manualOrder]; DSH Web keeps its own in the browser, the
+  /// Host keeps none). Elsewhere as [activity].
+  manual,
 }
 
-/// How the list below 正在发生 is laid out.
+/// How the list below 正在发生 is laid out (DSH Web's 分组方式).
 enum DrawerLayout {
-  /// 按时间: 置顶, folders, then days (the list as it has always been).
+  /// 单列表: 置顶, folders, then the rest by day.
   time,
 
-  /// 按工作区: one collapsible group per workspace in the Host's manual
-  /// order, then 其它对话.
+  /// 按工作区: 置顶 in each group, folders, then one collapsible group per
+  /// workspace, then 未分组.
   tree,
+
+  /// 按工作区树: as [tree], a workspace inside another registered one's
+  /// directory nested under it.
+  nested,
 }
 
 /// The drawer's view of one host: folders in display order, the sort, the
@@ -176,12 +135,14 @@ class DrawerView {
     this.sort = DrawerSort.activity,
     this.layout = DrawerLayout.time,
     this.collapsedWorkspaces = const {},
+    this.manualOrder = const {},
   });
 
   factory DrawerView.fromJson(Object? json) {
     final map = json is Map ? json : const {};
     final folders = map['folders'];
     final collapsed = map['collapsedWorkspaces'];
+    final manual = map['manualOrder'];
     final seen = <String>{};
     return DrawerView(
       loaded: true,
@@ -190,13 +151,30 @@ class DrawerView {
           for (final raw in folders)
             if (DrawerFolder.fromJson(raw) case final f? when seen.add(f.id)) f,
       ],
-      sort: map['sort'] == 'created' ? DrawerSort.created : DrawerSort.activity,
+      sort: switch (map['sort']) {
+        'created' => DrawerSort.created,
+        'manual' => DrawerSort.manual,
+        _ => DrawerSort.activity,
+      },
       // Missing or unknown (older builds): the time layout, as before.
-      layout: map['layout'] == 'tree' ? DrawerLayout.tree : DrawerLayout.time,
+      layout: switch (map['layout']) {
+        'tree' => DrawerLayout.tree,
+        'nested' => DrawerLayout.nested,
+        _ => DrawerLayout.time,
+      },
       collapsedWorkspaces: {
         if (collapsed is List)
           for (final id in collapsed)
             if (id is String && id.isNotEmpty) id,
+      },
+      manualOrder: {
+        if (manual is Map)
+          for (final MapEntry(:key, :value) in manual.entries)
+            if (key is String && value is List)
+              key: [
+                for (final id in value)
+                  if (id is String) id,
+              ],
       },
     );
   }
@@ -209,6 +187,10 @@ class DrawerView {
   /// Workspace ids whose group is folded in the tree.
   final Set<String> collapsedWorkspaces;
 
+  /// 手动排序: workspace id → its conversations in the order dragged on this
+  /// phone. Ids not in it (new ones) come first, newest first.
+  final Map<String, List<String>> manualOrder;
+
   Map<String, Object?> toJson() => {
     'folders': [for (final f in folders) f.toJson()],
     'sort': sort.name,
@@ -216,6 +198,7 @@ class DrawerView {
     // in an older one.
     if (layout != DrawerLayout.time) 'layout': layout.name,
     if (collapsedWorkspaces.isNotEmpty) 'collapsedWorkspaces': collapsedWorkspaces.toList(),
+    if (manualOrder.isNotEmpty) 'manualOrder': manualOrder,
   };
 
   DrawerFolder? byId(String? id) {
@@ -237,12 +220,14 @@ class DrawerView {
     DrawerSort? sort,
     DrawerLayout? layout,
     Set<String>? collapsedWorkspaces,
+    Map<String, List<String>>? manualOrder,
   }) => DrawerView(
     loaded: loaded,
     folders: folders ?? this.folders,
     sort: sort ?? this.sort,
     layout: layout ?? this.layout,
     collapsedWorkspaces: collapsedWorkspaces ?? this.collapsedWorkspaces,
+    manualOrder: manualOrder ?? this.manualOrder,
   );
 }
 
@@ -449,9 +434,37 @@ class DrawerViewController extends Notifier<DrawerView> {
     return view.copyWith(folders: folders);
   });
 
-  Future<void> setSort(DrawerSort sort) => _update((view) => view.copyWith(sort: sort));
+  /// The list order. Switching to 手动排序 starts from the order on screen:
+  /// [seed] (workspace id → its rows, from [drawerGroupOrders]) for the
+  /// groups that have no order of their own yet.
+  Future<void> setSort(DrawerSort sort, {Map<String, List<String>> seed = const {}}) => _update(
+    (view) => view.copyWith(
+      sort: sort,
+      manualOrder: sort == DrawerSort.manual && seed.isNotEmpty
+          ? {
+              for (final MapEntry(:key, :value) in seed.entries)
+                if (!view.manualOrder.containsKey(key)) key: value,
+              ...view.manualOrder,
+            }
+          : null,
+    ),
+  );
 
-  /// 按时间 / 按工作区, remembered per host.
+  /// 手动排序: [sessionId] before [beforeId] (null: last) in [workspaceId]'s
+  /// order, starting from [order] (the group's rows as shown). Kept on this
+  /// phone only. False when the view changed host meanwhile.
+  Future<bool> moveInGroup(String workspaceId, List<String> order, String sessionId, {String? beforeId}) async {
+    final key = _key;
+    await _update((view) {
+      final next = [...order]..remove(sessionId);
+      final at = beforeId == null ? -1 : next.indexOf(beforeId);
+      next.insert(at < 0 ? next.length : at, sessionId);
+      return view.copyWith(manualOrder: {...view.manualOrder, workspaceId: next});
+    });
+    return key == _key;
+  }
+
+  /// 单列表 / 按工作区 / 按工作区树, remembered per host.
   Future<void> setLayout(DrawerLayout layout) => _update((view) => view.copyWith(layout: layout));
 
   /// Folds or unfolds [workspaceId]'s group in the tree.
@@ -781,11 +794,10 @@ final class FilteredBlock extends DrawerBlock {
   final DrawerFilter filter;
 }
 
-/// One workspace's group in the tree layout. [items]: its pinned members
-/// first ([pinnedCount] of them), then the rest, each part in the Host's
-/// manual order (`Workspace.sessionIds`). Members outside the drawer's scope
-/// (archived, DS Bot, elsewhere) are left out; the group shows even when
-/// none are left.
+/// One workspace's group in the tree layouts. [items]: its pinned members
+/// first ([pinnedCount] of them), then the rest, each part in the list's
+/// order ([DrawerSort]). Members outside the drawer's scope (archived, DS
+/// Bot, elsewhere) are left out; the group shows even when none are left.
 final class WorkspaceBlock extends DrawerBlock {
   const WorkspaceBlock(
     this.workspace,
@@ -795,10 +807,19 @@ final class WorkspaceBlock extends DrawerBlock {
     required this.runningCount,
     required this.canReorder,
     this.sectionTitle,
+    this.depth = 0,
+    this.children = const [],
   });
 
   final Workspace workspace;
   final int pinnedCount;
+
+  /// 按工作区树: how deep it is nested (0: at the top).
+  final int depth;
+
+  /// 按工作区树: the workspaces nested right under it, shown between its
+  /// header and its own rows.
+  final List<WorkspaceBlock> children;
 
   /// Folded (its rows are not drawn; never when the workspace is selected).
   final bool collapsed;
@@ -806,8 +827,8 @@ final class WorkspaceBlock extends DrawerBlock {
   /// Members running now (the header's 「N 在跑」).
   final int runningCount;
 
-  /// Rows may be dragged and moved (`moveSession`): a live, writable list
-  /// and a ready registry.
+  /// Rows may be dragged (手动排序 on a live, writable list and a ready
+  /// registry; the order is kept on this phone).
   final bool canReorder;
 
   /// Set on the first group of a titled block of the workspace list (置顶 or
@@ -820,7 +841,7 @@ final class WorkspaceBlock extends DrawerBlock {
   List<SessionSummary> get unpinned => items.sublist(pinnedCount);
 }
 
-/// 其它对话: conversations in scope that no workspace accounts, by the sort
+/// 未分组: conversations in scope that no workspace accounts, by the sort
 /// key (newest first). Not reorderable.
 final class LooseBlock extends DrawerBlock {
   const LooseBlock(super.items);
@@ -829,17 +850,13 @@ final class LooseBlock extends DrawerBlock {
 /// Whether [s] is listed under [filter]: the one rule both the list
 /// ([drawerBlocks]) and the capsules' numbers ([drawerFilterCounts]) use.
 /// [pending] and [unread] are keyed by top-level conversation id.
-bool drawerFilterMatches(
-  DrawerFilter filter,
-  SessionSummary s,
-  Map<String, PendingKind> pending,
-  Set<String> unread,
-) => switch (filter) {
-  DrawerFilter.all => true,
-  DrawerFilter.running => s.running,
-  DrawerFilter.pending => pending.containsKey(s.sessionId),
-  DrawerFilter.unread => unread.contains(s.sessionId),
-};
+bool drawerFilterMatches(DrawerFilter filter, SessionSummary s, Map<String, PendingKind> pending, Set<String> unread) =>
+    switch (filter) {
+      DrawerFilter.all => true,
+      DrawerFilter.running => s.running,
+      DrawerFilter.pending => pending.containsKey(s.sessionId),
+      DrawerFilter.unread => unread.contains(s.sessionId),
+    };
 
 /// How many of [sessions] each filter lists: always the row count
 /// [drawerBlocks] gives that filter over the same inputs.
@@ -851,6 +868,28 @@ Map<DrawerFilter, int> drawerFilterCounts({
   for (final filter in DrawerFilter.values)
     filter: sessions.where((s) => drawerFilterMatches(filter, s, pending, unread)).length,
 };
+
+/// [view]'s folders as blocks over [sorted] (the list's order): each with
+/// its members, pinned ones first. Under a scope (a workspace chosen) a
+/// folder with none of its members there is left out.
+List<FolderBlock> _folderBlocks(List<SessionSummary> sorted, DrawerView view, Set<String> pinnedSet, bool scoped) {
+  final folderOf = view.folderOf;
+  final membersByFolder = <String, List<SessionSummary>>{};
+  for (final s in sorted) {
+    final folderId = folderOf[s.sessionId];
+    if (folderId != null) membersByFolder.putIfAbsent(folderId, () => []).add(s);
+  }
+  return [
+    for (final folder in view.folders)
+      if (membersByFolder[folder.id] case final members when !(scoped && (members == null || members.isEmpty)))
+        FolderBlock(folder, [
+          for (final s in members ?? const <SessionSummary>[])
+            if (pinnedSet.contains(s.sessionId)) s,
+          for (final s in members ?? const <SessionSummary>[])
+            if (!pinnedSet.contains(s.sessionId)) s,
+        ]),
+  ];
+}
 
 /// The drawer list as blocks. Every conversation shows once: in its folder
 /// if it has one, else under 置顶 if pinned, else under its day.
@@ -889,23 +928,7 @@ List<DrawerBlock> drawerBlocks({
       if (byId[id] case final s? when !folderOf.containsKey(id)) s,
   ];
   if (pinned.isNotEmpty) blocks.add(PinnedBlock(pinned));
-  final membersByFolder = <String, List<SessionSummary>>{};
-  for (final s in sorted) {
-    final folderId = folderOf[s.sessionId];
-    if (folderId != null) membersByFolder.putIfAbsent(folderId, () => []).add(s);
-  }
-  for (final folder in view.folders) {
-    final members = membersByFolder[folder.id] ?? const <SessionSummary>[];
-    if (members.isEmpty && scoped) continue;
-    blocks.add(
-      FolderBlock(folder, [
-        for (final s in members)
-          if (pinnedSet.contains(s.sessionId)) s,
-        for (final s in members)
-          if (!pinnedSet.contains(s.sessionId)) s,
-      ]),
-    );
-  }
+  blocks.addAll(_folderBlocks(sorted, view, pinnedSet, scoped));
   final days = <SessionDay, List<SessionSummary>>{};
   for (final s in sorted) {
     if (folderOf.containsKey(s.sessionId) || pinnedSet.contains(s.sessionId)) continue;
@@ -917,21 +940,50 @@ List<DrawerBlock> drawerBlocks({
   return blocks;
 }
 
-/// The drawer list in the tree layout: one [WorkspaceBlock] per workspace in
-/// [workspaces]' order (the display order, the phone's pinned workspaces and
-/// groups already applied; [sectionStarts] maps the first workspace of each
-/// titled block to its heading), then a [LooseBlock] for conversations no
-/// workspace accounts (left out when empty).
+/// A workspace path as DSH Web compares them: `/` separators, no trailing
+/// one; case kept, links not followed.
+String workspaceFolderPath(String path) {
+  var p = path.replaceAll('\\', '/');
+  while (p.length > 1 && p.endsWith('/')) {
+    p = p.substring(0, p.length - 1);
+  }
+  return p;
+}
+
+/// 按工作区树: the registered path among [parents] that holds [path] most
+/// closely (the longest one it starts with, plus a `/`), or null at the top.
+/// Unregistered directories in between never show (DSH Web's
+/// `owningParentFolder`).
+String? owningParentFolder(String path, Iterable<String> parents) {
+  final child = workspaceFolderPath(path);
+  String? best;
+  for (final raw in parents) {
+    final root = workspaceFolderPath(raw);
+    if (root == child || !child.startsWith('$root/')) continue;
+    if (best == null || root.length > best.length) best = root;
+  }
+  return best;
+}
+
+/// The drawer list in the workspace layouts: the folders first (as in
+/// [drawerBlocks], same order, members and folding), then one
+/// [WorkspaceBlock] per workspace in [workspaces]' order (the display order,
+/// the phone's pinned workspaces and groups already applied;
+/// [sectionStarts] maps the first workspace of each titled block to its
+/// heading), then a [LooseBlock] (未分组) for conversations no workspace
+/// accounts (left out when empty).
 ///
 /// * A status [filter] gives the same single [FilteredBlock] as [drawerBlocks].
 /// * With [selectedWorkspaceId] (and that workspace in [workspaces]) only its
 ///   group is returned, never collapsed, and no [LooseBlock].
-/// * In a group, pinned members come first, then the rest; both parts keep
-///   the Host's manual order (`Workspace.sessionIds`), so a drag inside
-///   either part is a `workspace/insertSessionBefore`. Ids the Host lists
-///   that are not in [sessions] (archived, DS Bot, elsewhere) are skipped.
-/// * Every conversation shows once: the first workspace accounting it wins.
-/// * Folders are not blocks here (the row marks its folder instead).
+/// * In a group, pinned members come first, then the rest, each part by
+///   [DrawerView.sort]: newest activity (or creation) first; 手动排序 by
+///   [DrawerView.manualOrder], conversations it doesn't know yet first.
+/// * [nested] (按工作区树): a workspace whose directory is inside another
+///   registered one's goes in that group's [WorkspaceBlock.children]
+///   ([owningParentFolder]); no section headings.
+/// * Every conversation shows once: in its folder if it has one, else in the
+///   first workspace accounting it, else in the [LooseBlock].
 List<DrawerBlock> drawerTreeBlocks({
   required List<SessionSummary> sessions,
   required List<Workspace> workspaces,
@@ -944,6 +996,8 @@ List<DrawerBlock> drawerTreeBlocks({
   required DateTime now,
   String? selectedWorkspaceId,
   bool readOnly = false,
+  bool scoped = false,
+  bool nested = false,
   Map<String, String> sectionStarts = const {},
 }) {
   if (filter != DrawerFilter.all) {
@@ -958,65 +1012,152 @@ List<DrawerBlock> drawerTreeBlocks({
       now: now,
     );
   }
-  final byId = {for (final s in sessions) s.sessionId: s};
+  DateTime keyOf(SessionSummary s) =>
+      view.sort == DrawerSort.created ? (createdAt[s.sessionId] ?? s.updatedAt) : s.updatedAt;
+  final sorted = [...sessions]
+    ..sort((a, b) {
+      final byKey = keyOf(b).compareTo(keyOf(a));
+      return byKey != 0 ? byKey : a.sessionId.compareTo(b.sessionId);
+    });
   final pinnedSet = pinnedIds.toSet();
-  final placed = <String>{};
-  WorkspaceBlock group(Workspace w, {required bool collapsed, String? sectionTitle}) {
-    final pinned = <SessionSummary>[];
-    final rest = <SessionSummary>[];
+  final folders = _folderBlocks(sorted, view, pinnedSet, scoped || selectedWorkspaceId != null);
+  // Filed conversations show in their folder only; the rest in the first
+  // workspace (display order) that accounts them.
+  final filed = view.folderOf;
+  final listed = {for (final s in sessions) s.sessionId};
+  final owner = <String, String>{};
+  for (final w in workspaces) {
     for (final id in w.sessionIds) {
-      final s = byId[id];
-      if (s == null || !placed.add(id)) continue;
-      (pinnedSet.contains(id) ? pinned : rest).add(s);
+      if (listed.contains(id) && !filed.containsKey(id)) owner.putIfAbsent(id, () => w.workspaceId);
     }
-    final items = [...pinned, ...rest];
+  }
+  final members = <String, List<SessionSummary>>{};
+  for (final s in sorted) {
+    if (owner[s.sessionId] case final ws?) members.putIfAbsent(ws, () => []).add(s);
+  }
+
+  WorkspaceBlock group(
+    Workspace w, {
+    required bool collapsed,
+    String? sectionTitle,
+    int depth = 0,
+    List<WorkspaceBlock> children = const [],
+  }) {
+    final own = drawerGroupOrder(
+      members[w.workspaceId] ?? const [],
+      view: view,
+      workspaceId: w.workspaceId,
+      pinnedSet: pinnedSet,
+    );
+    final pinnedCount = own.where((s) => pinnedSet.contains(s.sessionId)).length;
     return WorkspaceBlock(
       w,
-      items,
-      pinnedCount: pinned.length,
+      own,
+      pinnedCount: pinnedCount,
       collapsed: collapsed,
-      runningCount: items.where((s) => s.running).length,
-      canReorder: !readOnly,
+      runningCount: own.where((s) => s.running).length,
+      canReorder: !readOnly && view.sort == DrawerSort.manual,
       sectionTitle: sectionTitle,
+      depth: depth,
+      children: children,
     );
   }
 
   if (selectedWorkspaceId != null) {
     for (final w in workspaces) {
-      if (w.workspaceId == selectedWorkspaceId) return [group(w, collapsed: false)];
+      if (w.workspaceId == selectedWorkspaceId) return [...folders, group(w, collapsed: false)];
     }
   }
-  final blocks = <DrawerBlock>[
-    for (final w in workspaces)
-      group(
-        w,
-        collapsed: view.collapsedWorkspaces.contains(w.workspaceId),
-        sectionTitle: sectionStarts[w.workspaceId],
-      ),
-  ];
-  DateTime keyOf(SessionSummary s) =>
-      view.sort == DrawerSort.created ? (createdAt[s.sessionId] ?? s.updatedAt) : s.updatedAt;
+  final List<WorkspaceBlock> groups;
+  if (nested) {
+    final paths = [for (final w in workspaces) w.path];
+    final byPath = <String, Workspace>{};
+    for (final w in workspaces) {
+      byPath.putIfAbsent(workspaceFolderPath(w.path), () => w);
+    }
+    final kids = <String?, List<Workspace>>{};
+    for (final w in workspaces) {
+      final parent = owningParentFolder(w.path, paths);
+      final parentId = parent == null ? null : byPath[parent]?.workspaceId;
+      kids.putIfAbsent(parentId == w.workspaceId ? null : parentId, () => []).add(w);
+    }
+    WorkspaceBlock build(Workspace w, int depth) => group(
+      w,
+      collapsed: view.collapsedWorkspaces.contains(w.workspaceId),
+      depth: depth,
+      children: [for (final c in kids[w.workspaceId] ?? const <Workspace>[]) build(c, depth + 1)],
+    );
+    groups = [for (final w in kids[null] ?? const <Workspace>[]) build(w, 0)];
+  } else {
+    groups = [
+      for (final w in workspaces)
+        group(
+          w,
+          collapsed: view.collapsedWorkspaces.contains(w.workspaceId),
+          sectionTitle: sectionStarts[w.workspaceId],
+        ),
+    ];
+  }
   final loose = [
-    for (final s in sessions)
-      if (!placed.contains(s.sessionId)) s,
-  ]..sort((a, b) {
-      final byKey = keyOf(b).compareTo(keyOf(a));
-      return byKey != 0 ? byKey : a.sessionId.compareTo(b.sessionId);
-    });
-  if (loose.isNotEmpty) blocks.add(LooseBlock(loose));
-  return blocks;
+    for (final s in sorted)
+      if (!filed.containsKey(s.sessionId) && !owner.containsKey(s.sessionId)) s,
+  ];
+  return [...folders, ...groups, if (loose.isNotEmpty) LooseBlock(loose)];
+}
+
+/// One workspace group's rows ([sorted]: in the list's sort order): pinned
+/// first, then the rest; under 手动排序 each part follows the order kept for
+/// [workspaceId], conversations not in it first (newest first).
+List<SessionSummary> drawerGroupOrder(
+  List<SessionSummary> sorted, {
+  required DrawerView view,
+  required String workspaceId,
+  required Set<String> pinnedSet,
+}) {
+  var rows = sorted;
+  final manual = view.sort == DrawerSort.manual ? view.manualOrder[workspaceId] : null;
+  if (manual != null) {
+    final rank = {for (var i = 0; i < manual.length; i++) manual[i]: i};
+    final at = {for (var i = 0; i < sorted.length; i++) sorted[i].sessionId: i};
+    rows = [...sorted]
+      ..sort((a, b) {
+        final ra = rank[a.sessionId] ?? -1;
+        final rb = rank[b.sessionId] ?? -1;
+        return ra != rb ? ra.compareTo(rb) : at[a.sessionId]!.compareTo(at[b.sessionId]!);
+      });
+  }
+  return [
+    for (final s in rows)
+      if (pinnedSet.contains(s.sessionId)) s,
+    for (final s in rows)
+      if (!pinnedSet.contains(s.sessionId)) s,
+  ];
+}
+
+/// Every workspace group in [blocks], nested ones included (preorder).
+Iterable<WorkspaceBlock> drawerWorkspaceGroups(Iterable<DrawerBlock> blocks) sync* {
+  for (final block in blocks) {
+    if (block is WorkspaceBlock) {
+      yield block;
+      yield* drawerWorkspaceGroups(block.children);
+    }
+  }
 }
 
 /// What 全选 picks: every conversation on screen (members of a collapsed
 /// folder or workspace group are not).
 List<String> drawerSelectableIds(List<DrawerBlock> blocks) => [
   for (final block in blocks)
-    if (switch (block) {
-      FolderBlock(:final folder) => !folder.collapsed,
-      WorkspaceBlock(:final collapsed) => !collapsed,
-      _ => true,
-    })
-      for (final s in block.items) s.sessionId,
+    ...switch (block) {
+      FolderBlock(:final folder) when folder.collapsed => const <String>[],
+      WorkspaceBlock(:final collapsed) when collapsed => const <String>[],
+      // A nested group's own rows come after the groups under it.
+      WorkspaceBlock(:final children, :final items) => [
+        ...drawerSelectableIds(children),
+        for (final s in items) s.sessionId,
+      ],
+      _ => [for (final s in block.items) s.sessionId],
+    },
 ];
 
 /// Clock for day grouping (tests override it).
@@ -1029,16 +1170,14 @@ final drawerClockProvider = Provider<DateTime Function()>((ref) => DateTime.now)
   unread: scope.readOnly ? const {} : ref.watch(unreadSessionIdsProvider),
 );
 
-/// [drawerBlocks] (按时间) or [drawerTreeBlocks] (按工作区, by
+/// [drawerBlocks] (单列表) or [drawerTreeBlocks] (按工作区 / 按工作区树, by
 /// [DrawerView.layout]) over the live providers; null while the list loads.
 List<DrawerBlock>? watchDrawerBlocks(WidgetRef ref, {DateTime? now}) {
   final scope = ref.watch(drawerScopeProvider);
   if (scope == null) return null;
-  final stored = ref.watch(drawerViewProvider);
-  // No folders on iOS: their members list by day like the rest.
-  final view = drawerFoldersShown ? stored : stored.copyWith(folders: const []);
+  final view = ref.watch(drawerViewProvider);
   final marks = _watchDrawerMarks(ref, scope);
-  if (view.layout == DrawerLayout.tree) {
+  if (view.layout != DrawerLayout.time) {
     final sections = ref.watch(workspaceSectionsProvider);
     final ready = ref.watch(workspacesProvider.select((s) => s.ready));
     return drawerTreeBlocks(
@@ -1057,6 +1196,8 @@ List<DrawerBlock>? watchDrawerBlocks(WidgetRef ref, {DateTime? now}) {
       now: now ?? ref.watch(drawerClockProvider)(),
       selectedWorkspaceId: ref.watch(selectedWorkspaceIdProvider),
       readOnly: scope.readOnly || !ready,
+      scoped: scope.scoped,
+      nested: view.layout == DrawerLayout.nested,
     );
   }
   return drawerBlocks(
@@ -1079,4 +1220,26 @@ Map<DrawerFilter, int>? watchDrawerFilterCounts(WidgetRef ref) {
   if (scope == null) return null;
   final marks = _watchDrawerMarks(ref, scope);
   return drawerFilterCounts(sessions: scope.sessions, pending: marks.pending, unread: marks.unread);
+}
+
+/// Each workspace group's rows as the list shows them now (any layout), for
+/// 手动排序 to start from ([DrawerViewController.setSort]).
+Map<String, List<String>> drawerGroupOrders(T Function<T>(ProviderListenable<T> provider) read) {
+  final scope = read(drawerScopeProvider);
+  if (scope == null) return const {};
+  final view = read(drawerViewProvider);
+  final blocks = drawerTreeBlocks(
+    sessions: scope.sessions,
+    workspaces: [for (final section in read(workspaceSectionsProvider)) ...section.items],
+    pinnedIds: read(workspacesProvider).pinnedSessionIds,
+    view: view,
+    filter: DrawerFilter.all,
+    pending: const {},
+    unread: const {},
+    createdAt: view.sort == DrawerSort.created ? read(sessionCreatedProvider) : const {},
+    now: read(drawerClockProvider)(),
+  );
+  return {
+    for (final g in drawerWorkspaceGroups(blocks)) g.workspace.workspaceId: [for (final s in g.items) s.sessionId],
+  };
 }

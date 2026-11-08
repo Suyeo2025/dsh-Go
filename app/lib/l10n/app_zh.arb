@@ -8681,7 +8681,7 @@
       }
     }
   },
-  "remoteWorkspaceRemoveBody": "文件夹和对话都会保留",
+  "remoteWorkspaceRemoveBody": "主机上的文件夹和对话都会保留，这些对话会归到「未分组」",
   "remoteWorkspaceRemove": "移除",
   "remoteWorkspace": "工作区",
   "remoteWorkspaceNewChatHere": "在这里新建对话",
@@ -9886,10 +9886,10 @@
       }
     }
   },
-  "smUiLayoutTime": "按时间",
+  "smUiLayoutTime": "单列表",
   "smUiLayoutTree": "按工作区",
   "smUiLayoutFilterHint": "清除筛选后可切换",
-  "smUiOtherChats": "其它对话",
+  "smUiOtherChats": "未分组",
   "smUiWorkspaceRunning": "{n} 在跑",
   "@smUiWorkspaceRunning": {
     "placeholders": {
@@ -9918,7 +9918,20 @@
   "smUiMoreActions": "更多操作",
   "smUiDragToReorder": "拖动排序",
   "smUiPinNotRestored": "置顶状态没有恢复",
-  "smUiFoldersRetired": "文件夹已并入工作区：对话按工作区分组，和网页版同步。原来的文件夹仍保存在本机。",
+  "smUiLayoutNested": "按工作区树",
+  "smUiSortUpdated": "最近更新",
+  "smUiSortManual": "手动排序",
+  "smUiShowLess": "收起",
+  "smUiWorkspaceNewChat": "在这个工作区新建对话",
+  "smUiWorkspaceMore": "工作区操作",
+  "smUiShowMore": "展开其余 {n} 个对话",
+  "@smUiShowMore": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "starPromptTitle": "{hours, plural, =0{本鱼已经在 DSH Go 里陪你半个小时啦⁠~} =1{本鱼已经在 DSH Go 里陪你一个小时啦⁠~} other{本鱼已经在 DSH Go 里陪你 {hours} 个小时啦⁠~}}",
   "@starPromptTitle": {
     "description": "The star prompt's first line. hours is the whole hours of use so far, rounded down; 0 is half an hour (the first ask comes after 30 minutes). The word joiner keeps the ~ on the line of the word before it.",

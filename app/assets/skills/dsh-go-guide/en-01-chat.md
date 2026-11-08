@@ -95,9 +95,12 @@ Touch and hold a chat for **Pin**, **Rename**, **Move to folder**, **Share**, **
 - Deletion asks for confirmation first. A running chat must be stopped; the host also refuses while a chat has subagents, related jobs or reminders. It needs a host that supports it: on an older host the action says so and archive stays the only option — it never falls back to archive silently.
 - After selecting several chats, **Delete** in the action bar removes them in one go; failures are listed one by one and only acknowledged chats leave the list. If the connection drops and the result is unconfirmed, the rest of the batch stops — refresh the list before deciding.
 - To get an archived chat back, tap **Search chats**, find it and tap **Restore and open**.
-- Filter the list with **All**, **Running**, **Pending** and **Unread**. The ⋯ at the end of the workspace row sorts by **Recent activity** or **Date created**, and has **New folder** and **Manage folders**.
-- The list goes **By time** or **By workspace**: the same chats, ordered two ways. Switch at the top of the list.
-- iPhone and iPad have no folders: chats are grouped by workspace only, as on DSH Web and in sync across devices; swiping a row left shows **Pin** and **Archive**. Folders made on this device before are still saved, just not shown.
+- Filter the list with **All**, **Running**, **Pending** and **Unread**. The ⋯ at the end of the workspace row sets the order — **Recently updated**, **Manual** or **Date created** — and has **New folder**, **Manage folders** and **Add workspace**.
+- Switch the grouping at the top of the list: **Workspaces**, **Tree** or **List**, the same three as DSH Web. **List** is split into today, yesterday, this week and earlier; **Tree** puts a workspace under the workspace whose folder holds it.
+- Every grouping is laid out the same way: folders first, then the groups. Folders are this device's own grouping, and a chat in a folder shows only there; chats in no workspace are under **Ungrouped**.
+- Each workspace shows 5 chats at first; "Show more" adds 5 at a time, and **Show less** folds them back. Chats that are running, waiting for you, unread or open always show.
+- While a workspace is open, the + on its header starts a chat in it and the ⋯ renames or removes it; removing moves its chats to **Ungrouped** and keeps the folder and chats on the host.
+- With **Manual**, touch and hold a chat to drag it within its workspace. That order is kept on this device only and, as on DSH Web, doesn't sync.
 
 ## Swipe-left shortcuts
 

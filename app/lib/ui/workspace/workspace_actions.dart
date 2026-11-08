@@ -86,6 +86,48 @@ Future<void> showWorkspaceActions(BuildContext context, Workspace workspace, {Vo
   );
 }
 
+/// The ⋯ of a workspace's header in the drawer: 重命名工作区 and 移除工作区
+/// (DSH Web's two; the rest of [showWorkspaceActions] is on the 工作区 page).
+Future<void> showWorkspaceRowActions(BuildContext context, Workspace workspace) async {
+  final l10n = context.l10n;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final action = await showAppSheet<String>(
+    context,
+    builder: (sheet) => SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetHeader(workspaceTitle(workspace)),
+          SheetGroup(
+            children: [
+              ListTile(
+                leading: const Icon(AppIcons.rename),
+                title: Text(l10n.remoteWorkspaceRename),
+                onTap: () => Navigator.pop(sheet, 'rename'),
+              ),
+              ListTile(
+                leading: Icon(AppIcons.remove, color: DshColors.of(sheet).danger),
+                title: Text(l10n.remoteWorkspaceRemoveAction, style: TextStyle(color: DshColors.of(sheet).danger)),
+                onTap: () => Navigator.pop(sheet, 'remove'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  switch (action) {
+    case 'rename':
+      await _rename(context, container, messenger, workspace.workspaceId);
+    case 'remove':
+      await _remove(context, container, messenger, workspace.workspaceId);
+  }
+}
+
 Future<void> _rename(
   BuildContext context,
   ProviderContainer container,

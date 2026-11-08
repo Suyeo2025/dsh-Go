@@ -85,25 +85,19 @@ Future<RowActionResult> moveRow(WidgetRef ref, String workspaceId, String sessio
 Future<RowActionResult> moveRowWith(RowRead read, String workspaceId, String sessionId, {required int delta}) async {
   if (!_listed(read, sessionId)) return RowActionResult.notAllowed;
   final registry = read(workspacesProvider);
-  final workspace = registry.byId(workspaceId);
-  if (!registry.ready || workspace == null || !workspace.sessionIds.contains(sessionId)) {
-    return RowActionResult.notAllowed;
-  }
-  final listed = {for (final s in read(drawerScopeProvider)!.sessions) s.sessionId};
+  // The group's rows as shown (手动排序 is kept on this phone).
+  final order = drawerGroupOrders(read)[workspaceId];
+  if (!registry.ready || order == null || !order.contains(sessionId)) return RowActionResult.notAllowed;
   final beforeId = rowMoveAnchor(
-    order: workspace.sessionIds,
-    listed: listed,
+    order: order,
+    listed: order.toSet(),
     pinned: registry.pinnedSessionIds.toSet(),
     sessionId: sessionId,
     delta: delta,
   );
   if (beforeId == rowMoveNowhere) return RowActionResult.ok;
-  try {
-    final saved = await read(workspacesProvider.notifier).moveSession(workspaceId, sessionId, beforeId: beforeId);
-    return saved ? RowActionResult.ok : RowActionResult.failed;
-  } on StateError {
-    return RowActionResult.notAllowed;
-  }
+  final saved = await read(drawerViewProvider.notifier).moveInGroup(workspaceId, order, sessionId, beforeId: beforeId);
+  return saved ? RowActionResult.ok : RowActionResult.notAllowed;
 }
 
 /// [rowMoveAnchor]'s answer when the row stays where it is.

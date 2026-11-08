@@ -1,5 +1,5 @@
-// 按时间 / 按工作区 at the top of the drawer's list (it scrolls with the
-// list). A status filter lists matches flat in either layout, so while one
+// 按工作区 / 按工作区树 / 单列表 (DSH Web's 分组方式) at the top of the
+// drawer's list, the one place to switch (it scrolls with the list). A status filter lists matches flat in either layout, so while one
 // is on the switch is greyed and says why.
 
 import 'package:flutter/material.dart';
@@ -22,8 +22,9 @@ class DrawerLayoutSwitch extends ConsumerWidget {
     final pill = SegmentedPill<DrawerLayout>(
       height: height,
       segments: [
-        PillSegment(DrawerLayout.time, l10n.smUiLayoutTime),
         PillSegment(DrawerLayout.tree, l10n.smUiLayoutTree),
+        PillSegment(DrawerLayout.nested, l10n.smUiLayoutNested),
+        PillSegment(DrawerLayout.time, l10n.smUiLayoutTime),
       ],
       selected: layout,
       onChanged: filtered ? null : (value) => ref.read(drawerViewProvider.notifier).setLayout(value),

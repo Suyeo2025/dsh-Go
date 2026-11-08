@@ -146,7 +146,13 @@ void main() {
       expect(anchor('p1', -1), rowMoveNowhere);
       // Applying the anchor really moves the row by that much in its zone.
       final moved = sessionOrderAfterMove(order, 'a', anchor('a', 1));
-      expect([for (final id in moved) if (listed.contains(id) && !pinned.contains(id)) id], ['b', 'a', 'c']);
+      expect(
+        [
+          for (final id in moved)
+            if (listed.contains(id) && !pinned.contains(id)) id,
+        ],
+        ['b', 'a', 'c'],
+      );
     });
   });
 
@@ -254,40 +260,52 @@ void main() {
 
   group('row actions', () {
     DrawerScope scope({bool readOnly = false}) => DrawerScope(
-      sessions: [for (final id in ['s1', 's2', 's3', 's4', 's9']) _s(id)],
+      sessions: [
+        for (final id in ['s1', 's2', 's3', 's4', 's9']) _s(id),
+      ],
       bots: const [],
       scoped: false,
       readOnly: readOnly,
     );
 
-    test('moveRow steps inside the zone and writes the Host order', () async {
+    // 手动排序 is kept on this phone (DSH Web keeps its own and reads no Host
+    // order): the moves write it there, starting from the order on screen.
+    List<String> local(ProviderContainer c) => drawerGroupOrders(c.read)['ws-2']!;
+    Future<void> manual(ProviderContainer c) async {
+      final view = c.read(drawerViewProvider.notifier);
+      await view.ready();
+      await view.setSort(DrawerSort.manual, seed: drawerGroupOrders(c.read));
+    }
+
+    test('moveRow steps inside the zone, kept on this phone; the Host is not asked', () async {
       final (c, host) = await ready(scope: scope());
+      await manual(c);
+      expect(local(c), ['s1', 's2', 's3', 's4']);
       expect(await moveRowWith(c.read, 'ws-2', 's3', delta: -1), RowActionResult.ok);
-      expect(order(c), ['s1', 's3', 's2', 's4']);
+      expect(local(c), ['s1', 's3', 's2', 's4']);
       expect(await moveRowWith(c.read, 'ws-2', 's1', delta: rowMoveLast), RowActionResult.ok);
-      expect(order(c), ['s3', 's2', 's4', 's1']);
-      final last = host.argsOf('workspace/insertSessionBefore').last['request']! as Map;
-      expect(last.containsKey('beforeSessionId'), isFalse);
-      // Already first: nothing to send.
-      final sent = host.argsOf('workspace/insertSessionBefore').length;
+      expect(local(c), ['s3', 's2', 's4', 's1']);
+      // Already first: stays.
       expect(await moveRowWith(c.read, 'ws-2', 's3', delta: rowMoveFirst), RowActionResult.ok);
-      expect(host.argsOf('workspace/insertSessionBefore'), hasLength(sent));
-      // Another workspace's row, or a refusal.
+      expect(local(c), ['s3', 's2', 's4', 's1']);
+      // Another workspace's row.
       expect(await moveRowWith(c.read, 'ws-2', 's9', delta: 1), RowActionResult.notAllowed);
-      host.refuse = WorkspaceErrors.moveInvalid;
-      expect(await moveRowWith(c.read, 'ws-2', 's2', delta: 1), RowActionResult.failed);
-      expect(order(c), ['s3', 's2', 's4', 's1']);
+      expect(host.argsOf('workspace/insertSessionBefore'), isEmpty);
+      expect(order(c), ['s1', 's2', 's3', 's4'], reason: 'the Host order is untouched');
+      expect(c.read(drawerViewProvider).manualOrder['ws-2'], ['s3', 's2', 's4', 's1']);
     });
 
     test('a pinned row moves among the pinned ones only', () async {
-      final (c, host) = await ready(scope: scope());
+      final (c, _) = await ready(scope: scope());
       await c.read(workspacesProvider.notifier).pinSession('s4');
       await c.read(workspacesProvider.notifier).pinSession('s2');
-      // Pinned zone in the Host order: s2, s4. Moving s4 up puts it before s2.
+      await manual(c);
+      // Pinned zone first: s2, s4; then s1, s3. Moving s4 up puts it before s2.
+      expect(local(c), ['s2', 's4', 's1', 's3']);
       expect(await moveRowWith(c.read, 'ws-2', 's4', delta: -1), RowActionResult.ok);
-      expect(order(c), ['s1', 's4', 's2', 's3']);
+      expect(local(c), ['s4', 's2', 's1', 's3']);
       expect(await moveRowWith(c.read, 'ws-2', 's4', delta: -1), RowActionResult.ok);
-      expect(host.argsOf('workspace/insertSessionBefore'), hasLength(1));
+      expect(local(c), ['s4', 's2', 's1', 's3']);
     });
 
     test('togglePin pins and unpins through the registry', () async {
@@ -308,10 +326,7 @@ void main() {
       expect(await togglePinWith(c.read, 's1'), RowActionResult.notAllowed);
       expect(await archiveRowWith(c.read, 's1'), RowActionResult.notAllowed);
       expect(await moveRowWith(c.read, 'ws-2', 's1', delta: 1), RowActionResult.notAllowed);
-      expect(
-        host.calls.where((c) => c.$1.startsWith('workspace/') && c.$1 != 'workspace/follow'),
-        isEmpty,
-      );
+      expect(host.calls.where((c) => c.$1.startsWith('workspace/') && c.$1 != 'workspace/follow'), isEmpty);
     });
   });
 }

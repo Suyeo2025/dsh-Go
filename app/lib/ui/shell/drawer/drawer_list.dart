@@ -2,16 +2,17 @@
 // 按时间 / 按工作区 switch, then
 // * 按时间: 置顶, the folders (opening and closing in place), then the rest
 //   by day;
-// * 按工作区: one foldable group per workspace in the Host's manual order
+// * 按工作区: the same folders, then one foldable group per workspace in the
+//   Host's manual order
 //   (its pinned zone first), rows dragged within their group after a long
 //   press, then 其它对话;
 // or, under a status filter, just the matches. A left swipe on a row shows
-// 置顶 / 文件夹 / 归档 (swipe_actions.dart). On iOS there are no folders
-// ([drawerFoldersShown]): workspaces are the one grouping, as on DSH Web.
-// Loading, error and empty-host states stay with the drawer
-// (sessions_drawer.dart).
+// 置顶 / 文件夹 / 归档 (swipe_actions.dart). The folders head both layouts
+// alike (a filed conversation shows only in its folder). Loading, error and
+// empty-host states stay with the drawer (sessions_drawer.dart).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dsh_client/dsh_client.dart' show SessionSummary;
 import 'package:flutter/material.dart';
@@ -39,6 +40,7 @@ import 'row_actions.dart';
 import 'session_tile.dart';
 import 'swipe_actions.dart';
 import 'workspace_header.dart';
+import '../../workspace/workspace_actions.dart' show addWorkspace, showWorkspaceRowActions;
 
 // ── Drops in the workspace tree ──────────────────────────────────────────────
 
@@ -203,6 +205,16 @@ class DrawerConversationList extends ConsumerStatefulWidget {
   /// The list's padding: rows' edges on the drawer's 10 line.
   static const padding = EdgeInsets.fromLTRB(10, 4, 10, 16);
 
+  /// A workspace group shows this many rows at first, and this many more
+  /// each 展开其余 (DSH Web's).
+  static const groupStep = 5;
+
+  /// Rows that need you raise what shows up to this many (DSH Web's).
+  static const groupCap = 50;
+
+  /// 按工作区树: each level in by this much.
+  static const nestIndent = 12.0;
+
   @override
   ConsumerState<DrawerConversationList> createState() => _DrawerConversationListState();
 }
@@ -210,6 +222,14 @@ class DrawerConversationList extends ConsumerStatefulWidget {
 class _DrawerConversationListState extends ConsumerState<DrawerConversationList> {
   final Map<String, _Fold> _fold = {};
   final Map<String, Timer> _foldTimers = {};
+
+  /// 展开其余: how many rows each group shows (by workspace id; absent: the
+  /// first [DrawerConversationList.groupStep]). This run only.
+  final Map<String, int> _shown = {};
+
+  /// Each workspace group's rows and how many show, as last built (a drop
+  /// at the end of the shown rows lands before the hidden ones).
+  Map<String, ({List<String> ids, int shown})> _groupRows = const {};
 
   @override
   void dispose() {
@@ -259,11 +279,31 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
     );
   }
 
+  /// 新对话 in [workspaceId] (the header's +, an empty group's line).
+  Future<void> _newChatIn(String workspaceId) async {
+    await ref.read(workspacePrefsProvider.notifier).select(workspaceId);
+    ref.read(currentSessionProvider.notifier).select(null);
+    widget.onNewChat?.call();
+  }
+
   Future<void> _drop(TreeDrop drop) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     // Outlives this list (the revert may come after the drawer rebuilt).
     final read = ProviderScope.containerOf(context, listen: false).read;
     final pin = drop.pin;
+    // Dropped last of the shown rows of a group showing only some: before
+    // the first hidden row of that zone, not after all of them.
+    var beforeId = drop.beforeId;
+    if (_groupRows[drop.workspaceId] case final group? when beforeId == null && group.shown < group.ids.length) {
+      final pinnedIds = read(workspacesProvider).pinnedSessionIds.toSet();
+      final zone = pin ?? pinnedIds.contains(drop.sessionId);
+      for (final id in group.ids.skip(group.shown)) {
+        if (id != drop.sessionId && pinnedIds.contains(id) == zone) {
+          beforeId = id;
+          break;
+        }
+      }
+    }
     if (pin != null) {
       final result = await togglePin(ref, drop.sessionId);
       if (result != RowActionResult.ok) {
@@ -273,7 +313,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
         return;
       }
     }
-    final moved = mounted && await moveRowFlow(context, ref, drop.workspaceId, drop.sessionId, beforeId: drop.beforeId);
+    final moved = mounted && await moveRowFlow(context, ref, drop.workspaceId, drop.sessionId, beforeId: beforeId);
     if (moved || pin == null) return;
     await revertDropPin(read, drop.sessionId, pinned: pin, messenger: messenger);
   }
@@ -294,10 +334,9 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
     final sort = ref.watch(drawerViewProvider.select((v) => v.sort));
     final layout = ref.watch(drawerViewProvider.select((v) => v.layout));
     final folders = ref.watch(drawerViewProvider);
-    // iOS groups by workspace only: no folder marks or 文件夹 key there.
-    final folderOf = drawerFoldersShown ? folders.folderOf : const <String, String>{};
+    final folderOf = folders.folderOf;
     final selectedWorkspace = ref.watch(selectedWorkspaceIdProvider);
-    final tree = layout == DrawerLayout.tree && filter == DrawerFilter.all;
+    final tree = layout != DrawerLayout.time && filter == DrawerFilter.all;
     if (!readOnly && sort == DrawerSort.created) {
       final ids = [
         for (final block in blocks)
@@ -316,7 +355,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       id: s.sessionId,
       pinned: pinned.contains(s.sessionId),
       onPin: () => unawaited(_togglePin(s)),
-      onFolder: drawerFoldersShown ? () => unawaited(moveToFolderFlow(context, ref, [s.sessionId])) : null,
+      onFolder: () => unawaited(moveToFolderFlow(context, ref, [s.sessionId])),
       onArchive: () => _archive(s),
       child: child,
     );
@@ -366,16 +405,117 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       const key = ValueKey('layout-switch');
       add(key, (_) => const DrawerLayoutSwitch(key: key));
     }
-    // iOS, a host with folders from before: once, say where they went.
-    if (!selecting && !drawerFoldersShown && folders.folders.isNotEmpty && ref.watch(foldersRetiredNoticeProvider)) {
-      const key = ValueKey('folders-retired');
-      add(key, (_) => const FoldersRetiredNote(key: key));
+
+    // A folder: its header, then its members opening and closing in place.
+    // The same in both layouts (folding and order are the folder's own).
+    var foldersLabelled = false;
+    void addFolder(DrawerFolder folder, List<SessionSummary> items) {
+      if (!foldersLabelled) {
+        foldersLabelled = true;
+        const key = ValueKey('folders-label');
+        add(key, (_) => DrawerEyebrow(l10n.shellFolders, key: key));
+      }
+      final headerKey = ValueKey('folder-${folder.id}');
+      add(
+        headerKey,
+        (_) => DrawerFolderHeader(
+          key: headerKey,
+          folder: folder,
+          count: items.length,
+          onTap: () => ref.read(drawerViewProvider.notifier).toggleCollapsed(folder.id),
+          onLongPress: () {
+            if (!readOnly) folderActionsFlow(context, ref, folder, onNewChat: widget.onNewChat);
+          },
+        ),
+      );
+      final bodyKey = ValueKey('folder-body-${folder.id}');
+      add(
+        bodyKey,
+        (_) => DrawerFolderBody(
+          key: bodyKey,
+          open: !folder.collapsed,
+          childrenBuilder: () => [for (final s in items) tile(s, inFolder: true)],
+        ),
+      );
     }
 
     if (tree) {
       final registry = ref.watch(workspacesProvider);
       final mouse = RendererBinding.instance.mouseTracker.mouseIsConnected;
-      if (registry.ready && registry.workspaces.isEmpty && selectedWorkspace == null) {
+      final headed = selectedWorkspace == null;
+      final groupRows = <String, ({List<String> ids, int shown})>{};
+      bool important(SessionSummary s) =>
+          s.running || pending.containsKey(s.sessionId) || unread.contains(s.sessionId) || s.sessionId == current;
+
+      // How many of [items] show: [DrawerConversationList.groupStep] at
+      // first, more each 展开其余; rows that need you (running, waiting,
+      // unread, open) always show, up to [DrawerConversationList.groupCap].
+      int shownOf(String key, List<SessionSummary> items) {
+        if (!headed) return items.length;
+        var last = -1;
+        for (var i = 0; i < items.length; i++) {
+          if (important(items[i])) last = i;
+        }
+        final limit = math.max(
+          _shown[key] ?? DrawerConversationList.groupStep,
+          math.min(DrawerConversationList.groupCap, last + 1),
+        );
+        return math.min(limit, items.length);
+      }
+
+      // 展开其余 N 个对话 / 收起 under a group.
+      void addMore(String key, int total, int shown, double indent, Widget Function(Key, Widget) wrap, TreeSlot slot) {
+        if (shown < total) {
+          final rowKey = ValueKey('more-$key');
+          add(
+            rowKey,
+            (_) => wrap(
+              rowKey,
+              GroupMoreLine(
+                key: rowKey,
+                indent: indent,
+                label: l10n.smUiShowMore(total - shown),
+                onTap: () => setState(() => _shown[key] = math.min(total, shown + DrawerConversationList.groupStep)),
+              ),
+            ),
+            slot: slot,
+          );
+        } else if (total > DrawerConversationList.groupStep &&
+            (_shown[key] ?? DrawerConversationList.groupStep) > DrawerConversationList.groupStep) {
+          final rowKey = ValueKey('less-$key');
+          add(
+            rowKey,
+            (_) => wrap(
+              rowKey,
+              GroupMoreLine(
+                key: rowKey,
+                indent: indent,
+                label: l10n.smUiShowLess,
+                onTap: () => setState(() => _shown.remove(key)),
+              ),
+            ),
+            slot: slot,
+          );
+        }
+      }
+
+      // 工作区, with 添加工作区: below the folders, above the groups.
+      var workspacesLabelled = false;
+      void addHeading() {
+        if (!headed || workspacesLabelled) return;
+        workspacesLabelled = true;
+        const key = ValueKey('ws-label');
+        add(
+          key,
+          (_) =>
+              WorkspacesHeading(key: key, onAdd: readOnly || selecting ? null : () => unawaited(addWorkspace(context))),
+        );
+      }
+
+      // The Host has no workspace: say so (and offer to manage them).
+      void addNoWorkspaces() {
+        if (workspacesLabelled || !(registry.ready && registry.workspaces.isEmpty && headed)) return;
+        addHeading();
         const key = ValueKey('tree-no-workspaces');
         add(
           key,
@@ -392,138 +532,169 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
           ),
         );
       }
+
+      Widget plain(Key key, Widget child) => child;
+
+      // One workspace group: its header, the groups nested under it (按工作区
+      // 树), then its own rows; [outer] folds it with an enclosing group.
+      void addGroup(WorkspaceBlock block, Widget Function(Key, Widget) outer) {
+        final WorkspaceBlock(:workspace, :items, :pinnedCount, :canReorder, :depth, :children) = block;
+        final ws = workspace.workspaceId;
+        final nest = depth * DrawerConversationList.nestIndent;
+        if (headed && block.sectionTitle != null) {
+          final key = ValueKey('ws-section-$ws');
+          add(key, (_) => outer(key, DrawerEyebrow(block.sectionTitle!, key: key)));
+        }
+        final open = !selecting && !readOnly && !block.collapsed;
+        if (headed) {
+          final key = ValueKey('ws-$ws');
+          add(
+            key,
+            (_) => outer(
+              key,
+              WorkspaceHeader(
+                key: key,
+                title: workspace.title,
+                count: items.length,
+                running: block.runningCount,
+                collapsed: block.collapsed,
+                indent: nest,
+                onTap: () => _toggleGroup(ws, collapsed: block.collapsed),
+                onNewChat: open ? () => unawaited(_newChatIn(ws)) : null,
+                onMore: open ? () => unawaited(showWorkspaceRowActions(context, workspace)) : null,
+              ),
+            ),
+            slot: TreeSlot(groupId: ws, header: true),
+          );
+        } else {
+          // A chosen workspace is its group alone: an invisible header
+          // keeps the first row a valid drop place.
+          final key = ValueKey('ws-$ws');
+          add(
+            key,
+            (_) => SizedBox(key: key, height: 0),
+            slot: TreeSlot(groupId: ws, header: true),
+          );
+        }
+        final fold = _fold[ws];
+        if (block.collapsed && fold == null) return;
+        final bool? reveal = switch (fold) {
+          _Fold.opening || _Fold.closed => false,
+          _Fold.opened || _Fold.closing => true,
+          null => null,
+        };
+        Widget folding(Key key, Widget child) =>
+            outer(key, reveal == null ? child : ExpandReveal(key: key, open: reveal, child: child));
+        for (final child in children) {
+          addGroup(child, folding);
+        }
+        if (children.isNotEmpty) {
+          // The group's own rows start below the nested groups: a drop place.
+          final key = ValueKey('ws-rows-$ws');
+          add(
+            key,
+            (_) => SizedBox(key: key, height: 0),
+            slot: TreeSlot(groupId: ws, header: true),
+          );
+        }
+        if (items.isEmpty) {
+          if (children.isNotEmpty) return;
+          final key = ValueKey('ws-empty-$ws');
+          add(
+            key,
+            (_) => folding(
+              key,
+              WorkspaceEmptyLine(indent: nest, onNewChat: readOnly ? null : () => unawaited(_newChatIn(ws))),
+            ),
+            slot: TreeSlot(groupId: ws),
+          );
+          return;
+        }
+        final shown = shownOf(ws, items);
+        groupRows[ws] = (ids: [for (final s in items) s.sessionId], shown: shown);
+        for (var i = 0; i < shown; i++) {
+          final s = items[i];
+          final id = s.sessionId;
+          final inPinnedZone = i < pinnedCount;
+          final lastPinned = inPinnedZone && i == pinnedCount - 1 && pinnedCount < shown;
+          final draggable = canReorder && !selecting && fold == null;
+          final key = ValueKey('session-$id');
+          final index = rows.length;
+          rows.add(
+            _Row(
+              key,
+              (context, lifted) {
+                final folder = folders.byId(folderOf[id]);
+                final handle = draggable && (lifted || mouse)
+                    ? ReorderableDragStartListener(
+                        index: index,
+                        child: Tooltip(
+                          message: l10n.smUiDragToReorder,
+                          child: Icon(AppIcons.dragHandle, size: 16, color: DshColors.of(context).textTertiary),
+                        ),
+                      )
+                    : null;
+                Widget row = SessionTile(
+                  key: ValueKey('session-$id'),
+                  title: sessionTitle(s),
+                  running: s.running,
+                  current: id == current,
+                  pending: readOnly ? null : pending[id],
+                  unread: !readOnly && unread.contains(id),
+                  pinned: inPinnedZone,
+                  indent: headed ? SessionTile.folderIndent + nest : 0,
+                  selecting: selecting,
+                  selected: selection?.contains(id) ?? false,
+                  trailing: folder == null && handle == null
+                      ? null
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (folder != null) FolderMarkGlyph.of(folder, size: 12),
+                            if (folder != null && handle != null) const SizedBox(width: 6),
+                            ?handle,
+                          ],
+                        ),
+                  onMore: readOnly || selecting || widget.onMore == null ? null : () => widget.onMore!(s, ws),
+                  onTap: selecting ? () => selectionNotifier.toggle(id) : () => widget.onOpen(id),
+                  // 手动排序: a long press drags here; the actions are on ⋯.
+                  onLongPress: readOnly
+                      ? null
+                      : selecting
+                      ? () => selectionNotifier.toggle(id)
+                      : draggable
+                      ? null
+                      : () => widget.onLongPress(s),
+                );
+                if (inPinnedZone) row = _PinnedZone(last: lastPinned, child: row);
+                if (!lifted) {
+                  row = swipeable(s, row);
+                  row = ReorderableDelayedDragStartListener(index: index, enabled: draggable, child: row);
+                }
+                return folding(key, row);
+              },
+              slot: TreeSlot(groupId: ws, sessionId: id, pinned: inPinnedZone),
+              draggable: draggable,
+            ),
+          );
+        }
+        addMore(ws, items.length, shown, SessionTile.folderIndent + nest, folding, TreeSlot(groupId: ws));
+      }
+
       for (final block in blocks) {
         switch (block) {
-          case WorkspaceBlock(:final workspace, :final items, :final pinnedCount, :final canReorder):
-            final ws = workspace.workspaceId;
-            final headed = selectedWorkspace == null;
-            if (headed && block.sectionTitle != null) {
-              final key = ValueKey('ws-section-$ws');
-              add(key, (_) => DrawerEyebrow(block.sectionTitle!, key: key));
-            }
-            if (headed) {
-              final key = ValueKey('ws-$ws');
-              add(
-                key,
-                (_) => WorkspaceHeader(
-                  key: key,
-                  title: workspace.title,
-                  count: items.length,
-                  running: block.runningCount,
-                  collapsed: block.collapsed,
-                  onTap: () => _toggleGroup(ws, collapsed: block.collapsed),
-                ),
-                slot: TreeSlot(groupId: ws, header: true),
-              );
-            } else {
-              // A chosen workspace is its group alone: an invisible header
-              // keeps the first row a valid drop place.
-              final key = ValueKey('ws-$ws');
-              add(
-                key,
-                (_) => SizedBox(key: key, height: 0),
-                slot: TreeSlot(groupId: ws, header: true),
-              );
-            }
-            final fold = _fold[ws];
-            if (block.collapsed && fold == null) break;
-            final bool? reveal = switch (fold) {
-              _Fold.opening || _Fold.closed => false,
-              _Fold.opened || _Fold.closing => true,
-              null => null,
-            };
-            Widget folding(Key key, Widget child) =>
-                reveal == null ? child : ExpandReveal(key: key, open: reveal, child: child);
-            if (items.isEmpty) {
-              final key = ValueKey('ws-empty-$ws');
-              add(
-                key,
-                (_) => folding(
-                  key,
-                  WorkspaceEmptyLine(
-                    onNewChat: readOnly
-                        ? null
-                        : () async {
-                            await ref.read(workspacePrefsProvider.notifier).select(ws);
-                            ref.read(currentSessionProvider.notifier).select(null);
-                            widget.onNewChat?.call();
-                          },
-                  ),
-                ),
-                slot: TreeSlot(groupId: ws),
-              );
-              break;
-            }
-            for (var i = 0; i < items.length; i++) {
-              final s = items[i];
-              final id = s.sessionId;
-              final inPinnedZone = i < pinnedCount;
-              final lastPinned = inPinnedZone && i == pinnedCount - 1 && pinnedCount < items.length;
-              final draggable = canReorder && !selecting && fold == null;
-              final key = ValueKey('session-$id');
-              final index = rows.length;
-              rows.add(
-                _Row(
-                  key,
-                  (context, lifted) {
-                    final folder = folders.byId(folderOf[id]);
-                    final handle = draggable && (lifted || mouse)
-                        ? ReorderableDragStartListener(
-                            index: index,
-                            child: Tooltip(
-                              message: l10n.smUiDragToReorder,
-                              child: Icon(AppIcons.dragHandle, size: 16, color: DshColors.of(context).textTertiary),
-                            ),
-                          )
-                        : null;
-                    Widget row = SessionTile(
-                      key: ValueKey('session-$id'),
-                      title: sessionTitle(s),
-                      running: s.running,
-                      current: id == current,
-                      pending: readOnly ? null : pending[id],
-                      unread: !readOnly && unread.contains(id),
-                      pinned: inPinnedZone,
-                      indent: headed ? SessionTile.folderIndent : 0,
-                      selecting: selecting,
-                      selected: selection?.contains(id) ?? false,
-                      trailing: folder == null && handle == null
-                          ? null
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (folder != null) FolderMarkGlyph.of(folder, size: 12),
-                                if (folder != null && handle != null) const SizedBox(width: 6),
-                                ?handle,
-                              ],
-                            ),
-                      onMore: readOnly || selecting || widget.onMore == null ? null : () => widget.onMore!(s, ws),
-                      onTap: selecting ? () => selectionNotifier.toggle(id) : () => widget.onOpen(id),
-                      // A long press drags here; the actions are on ⋯.
-                      onLongPress: readOnly
-                          ? null
-                          : selecting
-                          ? () => selectionNotifier.toggle(id)
-                          : draggable
-                          ? null
-                          : () => widget.onLongPress(s),
-                    );
-                    if (inPinnedZone) row = _PinnedZone(last: lastPinned, child: row);
-                    if (!lifted) {
-                      row = swipeable(s, row);
-                      row = ReorderableDelayedDragStartListener(index: index, enabled: draggable, child: row);
-                    }
-                    return folding(key, row);
-                  },
-                  slot: TreeSlot(groupId: ws, sessionId: id, pinned: inPinnedZone),
-                  draggable: draggable,
-                ),
-              );
-            }
+          case FolderBlock(:final folder, :final items):
+            addFolder(folder, items);
+          case WorkspaceBlock():
+            addHeading();
+            addGroup(block, plain);
           case LooseBlock(:final items):
+            addNoWorkspaces();
             const key = ValueKey('loose-label');
             add(key, (_) => DrawerEyebrow(l10n.smUiOtherChats, key: key));
-            for (final s in items) {
+            const looseKey = '__loose';
+            final shown = shownOf(looseKey, items);
+            for (final s in items.take(shown)) {
               add(
                 ValueKey('session-${s.sessionId}'),
                 (_) => KeyedSubtree(
@@ -554,6 +725,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
                 ),
               );
             }
+            addMore(looseKey, items.length, shown, 0, plain, const TreeSlot());
           case FilteredBlock(filter: final matching, :final items) when items.isEmpty:
             const key = ValueKey('filter-empty');
             add(key, (_) => _FilterEmpty(matching, key: key));
@@ -563,10 +735,11 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
             break;
         }
       }
+      addNoWorkspaces();
+      _groupRows = groupRows;
       return _closeSwipeOnScroll(_TreeList(rows: rows, onDrop: (drop) => unawaited(_drop(drop))));
     }
 
-    var foldersLabelled = false;
     for (final block in blocks) {
       switch (block) {
         case FilteredBlock(filter: final matching, :final items) when items.isEmpty:
@@ -579,33 +752,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
           add(key, (_) => DrawerEyebrow(l10n.commonPin, key: key));
           addSessions(items);
         case FolderBlock(:final folder, :final items):
-          if (!foldersLabelled) {
-            foldersLabelled = true;
-            const key = ValueKey('folders-label');
-            add(key, (_) => DrawerEyebrow(l10n.shellFolders, key: key));
-          }
-          final headerKey = ValueKey('folder-${folder.id}');
-          add(
-            headerKey,
-            (_) => DrawerFolderHeader(
-              key: headerKey,
-              folder: folder,
-              count: items.length,
-              onTap: () => ref.read(drawerViewProvider.notifier).toggleCollapsed(folder.id),
-              onLongPress: () {
-                if (!readOnly) folderActionsFlow(context, ref, folder, onNewChat: widget.onNewChat);
-              },
-            ),
-          );
-          final bodyKey = ValueKey('folder-body-${folder.id}');
-          add(
-            bodyKey,
-            (_) => DrawerFolderBody(
-              key: bodyKey,
-              open: !folder.collapsed,
-              childrenBuilder: () => [for (final s in items) tile(s, inFolder: true)],
-            ),
-          );
+          addFolder(folder, items);
         case DayBlock(:final day, :final items):
           final key = ValueKey('day-${day.name}');
           add(key, (_) => DrawerEyebrow(sessionDayLabels[day]!, key: key));
@@ -727,56 +874,6 @@ class _PinnedZone extends StatelessWidget {
         border: last ? Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))) : null,
       ),
       child: child,
-    );
-  }
-}
-
-/// On iOS, where a host still has folders made on this phone: they are not
-/// shown any more, grouping is by workspace (as on DSH Web), the folders
-/// themselves are kept. Closed once, it does not come back.
-class FoldersRetiredNote extends ConsumerWidget {
-  const FoldersRetiredNote({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final colors = DshColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: theme.colorScheme.onSurface.withValues(alpha: theme.brightness == Brightness.dark ? 0.06 : 0.035),
-          shape: Squircle.border(AppShape.md),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 2, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(AppIcons.info, size: 16, color: colors.textTertiary),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.smUiFoldersRetired,
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.4),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('folders-retired-close'),
-                tooltip: l10n.commonClose,
-                onPressed: () => unawaited(ref.read(foldersRetiredNoticeProvider.notifier).close()),
-                icon: Icon(AppIcons.close, size: 14, color: colors.textTertiary),
-                style: IconButton.styleFrom(minimumSize: const Size.square(28), padding: EdgeInsets.zero),
-                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

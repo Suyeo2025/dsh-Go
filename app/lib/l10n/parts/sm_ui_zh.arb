@@ -14,10 +14,10 @@
       "seconds": {"type": "int"}
     }
   },
-  "smUiLayoutTime": "按时间",
+  "smUiLayoutTime": "单列表",
   "smUiLayoutTree": "按工作区",
   "smUiLayoutFilterHint": "清除筛选后可切换",
-  "smUiOtherChats": "其它对话",
+  "smUiOtherChats": "未分组",
   "smUiWorkspaceRunning": "{n} 在跑",
   "@smUiWorkspaceRunning": {
     "placeholders": {
@@ -40,5 +40,16 @@
   "smUiMoreActions": "更多操作",
   "smUiDragToReorder": "拖动排序",
   "smUiPinNotRestored": "置顶状态没有恢复",
-  "smUiFoldersRetired": "文件夹已并入工作区：对话按工作区分组，和网页版同步。原来的文件夹仍保存在本机。"
+  "smUiLayoutNested": "按工作区树",
+  "smUiSortUpdated": "最近更新",
+  "smUiSortManual": "手动排序",
+  "smUiShowLess": "收起",
+  "smUiWorkspaceNewChat": "在这个工作区新建对话",
+  "smUiWorkspaceMore": "工作区操作",
+  "smUiShowMore": "展开其余 {n} 个对话",
+  "@smUiShowMore": {
+    "placeholders": {
+      "n": {"type": "int"}
+    }
+  }
 }

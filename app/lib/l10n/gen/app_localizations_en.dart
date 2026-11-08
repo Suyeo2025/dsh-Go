@@ -14563,7 +14563,7 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get remoteWorkspaceRemoveBody => 'Folder and chats stay';
+  String get remoteWorkspaceRemoveBody => 'The folder and its chats stay on the host; the chats move to Ungrouped';
 
   @override
   String get remoteWorkspaceRemove => 'Remove';
@@ -16523,16 +16523,16 @@ class L10nEn extends L10n {
   }
 
   @override
-  String get smUiLayoutTime => 'By time';
+  String get smUiLayoutTime => 'List';
 
   @override
-  String get smUiLayoutTree => 'By workspace';
+  String get smUiLayoutTree => 'Workspaces';
 
   @override
   String get smUiLayoutFilterHint => 'Clear the filter to switch';
 
   @override
-  String get smUiOtherChats => 'Other chats';
+  String get smUiOtherChats => 'Ungrouped';
 
   @override
   String smUiWorkspaceRunning(int n) {
@@ -16572,8 +16572,27 @@ class L10nEn extends L10n {
   String get smUiPinNotRestored => 'Pin state not restored';
 
   @override
-  String get smUiFoldersRetired =>
-      'Folders have given way to workspaces: chats are grouped by workspace, in sync with DSH Web. Your old folders are still saved on this device.';
+  String get smUiLayoutNested => 'Tree';
+
+  @override
+  String get smUiSortUpdated => 'Recently updated';
+
+  @override
+  String get smUiSortManual => 'Manual';
+
+  @override
+  String get smUiShowLess => 'Show less';
+
+  @override
+  String get smUiWorkspaceNewChat => 'New chat in this workspace';
+
+  @override
+  String get smUiWorkspaceMore => 'Workspace actions';
+
+  @override
+  String smUiShowMore(int n) {
+    return 'Show $n more';
+  }
 
   @override
   String starPromptTitle(int hours) {

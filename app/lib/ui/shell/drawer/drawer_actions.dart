@@ -310,73 +310,29 @@ Future<void> archiveSelectionFlow(BuildContext context, WidgetRef ref) async {
   ref.read(drawerSelectionProvider.notifier).end();
 }
 
-// ── Manual order in the workspace tree ───────────────────────────────────────
+// ── 手动排序 in the workspace groups ─────────────────────────────────────────
 
 /// Moves [sessionId] before [beforeId] (null: to the end) in [workspaceId]'s
-/// order on the Host. The new order shows at once; when the Host refuses or
-/// doesn't answer it goes back and a 「排序没有保存」 notice offers 重试.
-///
-/// Resolves with the final outcome: true once a try is saved (the first or
-/// a 重试), false when the notice goes without 重试 or there is nowhere to
-/// show it. So it may take until the notice is gone.
+/// 手动排序 order, kept on this phone as DSH Web keeps its own in the
+/// browser (the Host's `workspace/insertSessionBefore` order is read by
+/// neither). False when it could not be kept (the host changed meanwhile).
 Future<bool> moveRowFlow(
   BuildContext context,
   WidgetRef ref,
   String workspaceId,
   String sessionId, {
   String? beforeId,
-}) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final notifier = ref.read(workspacesProvider.notifier);
-  Future<bool> attempt() async {
-    try {
-      return await notifier.moveSession(workspaceId, sessionId, beforeId: beforeId);
-    } on StateError {
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  while (true) {
-    if (await attempt()) return true;
-    if (messenger == null || !messenger.mounted) return false;
-    messenger.hideCurrentSnackBar();
-    final closed = messenger
-        .showSnackBar(
-          SnackBar(
-            content: Text(appL10n.smStateReorderFailed),
-            persist: false,
-            action: SnackBarAction(label: appL10n.commonRetry, onPressed: () {}),
-          ),
-        )
-        .closed;
-    if (await closed != SnackBarClosedReason.action || !context.mounted) return false;
-  }
+}) {
+  final order = drawerGroupOrders(ref.read)[workspaceId] ?? const <String>[];
+  return ref.read(drawerViewProvider.notifier).moveInGroup(workspaceId, order, sessionId, beforeId: beforeId);
 }
 
 /// 上移一位 / 下移一位 / 移到最前 / 移到最后 ([delta]: -1, +1, [rowMoveFirst],
-/// [rowMoveLast]) inside the row's zone of its workspace group; a failure says
-/// so with 重试.
+/// [rowMoveLast]) inside the row's zone of its workspace group.
 Future<RowActionResult> moveRowByFlow(
   BuildContext context,
   WidgetRef ref,
   String workspaceId,
   String sessionId, {
   required int delta,
-}) async {
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final result = await moveRow(ref, workspaceId, sessionId, delta: delta);
-  if (result == RowActionResult.failed) {
-    _toast(
-      messenger,
-      appL10n.smStateReorderFailed,
-      undoLabel: appL10n.commonRetry,
-      onUndo: () {
-        if (!context.mounted) return;
-        unawaited(moveRowByFlow(context, ref, workspaceId, sessionId, delta: delta));
-      },
-    );
-  }
-  return result;
-}
+}) => moveRow(ref, workspaceId, sessionId, delta: delta);

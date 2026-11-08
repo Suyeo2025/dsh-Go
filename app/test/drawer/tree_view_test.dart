@@ -1,7 +1,7 @@
-// The workspace tree on screen: the 按时间 / 按工作区 switch (greyed under a
-// status filter), groups in the Host's order with their pinned zone first,
-// folding a group, 其它对话, an empty group, and the ⋯ key that replaces the
-// long-press menu where a long press drags.
+// The workspace layouts on screen: the 按工作区 / 按工作区树 / 单列表 switch
+// (greyed under a status filter), groups newest first with their pinned
+// zone first, folding a group, 未分组, an empty group, the ⋯ key on rows,
+// the header's + / ⋯, 工作区 with 添加工作区, 展开其余 / 收起, nesting.
 //
 //   flutter test test/drawer/tree_view_test.dart
 
@@ -41,7 +41,7 @@ final _sessions = [
 double _y(WidgetTester tester, Finder f) => tester.getTopLeft(f).dy;
 
 void main() {
-  testWidgets('按时间 by default: the switch row first, no ⋯ keys, the list as before', (tester) async {
+  testWidgets('单列表 by default: the switch row first, no ⋯ keys, the list as before', (tester) async {
     await pumpSmList(tester, sessions: _sessions, workspaces: _registry());
     expect(find.byType(DrawerLayoutSwitch), findsOneWidget);
     expect(find.byType(WorkspaceHeader), findsNothing);
@@ -58,7 +58,7 @@ void main() {
     expect(find.byType(WorkspaceHeader), findsNWidgets(3));
   });
 
-  testWidgets('groups in registry order, the Host order inside, pinned first; then 其它对话', (tester) async {
+  testWidgets('groups in registry order, newest first inside, pinned first; then 未分组', (tester) async {
     await pumpSmList(
       tester,
       sessions: _sessions,
@@ -67,14 +67,14 @@ void main() {
       onMore: (_, _) {},
     );
     expect(find.text('W-w1'), findsOneWidget);
-    // w1: b (pinned) first, then c, a as the Host orders them.
-    expect(_y(tester, smTitle('b')), lessThan(_y(tester, smTitle('c'))));
-    expect(_y(tester, smTitle('c')), lessThan(_y(tester, smTitle('a'))));
-    expect(_y(tester, smTitle('a')), lessThan(_y(tester, find.text('W-w2'))));
+    // w1: b (pinned) first, then a, c newest first (最近更新).
+    expect(_y(tester, smTitle('b')), lessThan(_y(tester, smTitle('a'))));
+    expect(_y(tester, smTitle('a')), lessThan(_y(tester, smTitle('c'))));
+    expect(_y(tester, smTitle('c')), lessThan(_y(tester, find.text('W-w2'))));
     expect(_y(tester, find.text('W-w2')), lessThan(_y(tester, smTitle('d'))));
     // Conversations in no workspace come last.
-    expect(find.text('其它对话'), findsOneWidget);
-    expect(_y(tester, find.text('其它对话')), lessThan(_y(tester, smTitle('e'))));
+    expect(find.text('未分组'), findsOneWidget);
+    expect(_y(tester, find.text('未分组')), lessThan(_y(tester, smTitle('e'))));
     // The pinned one says so; the header counts and says how many run.
     final pinnedTile = tester.widget<SessionTile>(find.ancestor(of: smTitle('b'), matching: find.byType(SessionTile)));
     expect(pinnedTile.pinned, isTrue);

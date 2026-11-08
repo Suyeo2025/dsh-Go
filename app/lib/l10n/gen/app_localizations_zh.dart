@@ -13881,7 +13881,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get remoteWorkspaceRemoveBody => '文件夹和对话都会保留';
+  String get remoteWorkspaceRemoveBody => '主机上的文件夹和对话都会保留，这些对话会归到「未分组」';
 
   @override
   String get remoteWorkspaceRemove => '移除';
@@ -15666,7 +15666,7 @@ class L10nZh extends L10n {
   }
 
   @override
-  String get smUiLayoutTime => '按时间';
+  String get smUiLayoutTime => '单列表';
 
   @override
   String get smUiLayoutTree => '按工作区';
@@ -15675,7 +15675,7 @@ class L10nZh extends L10n {
   String get smUiLayoutFilterHint => '清除筛选后可切换';
 
   @override
-  String get smUiOtherChats => '其它对话';
+  String get smUiOtherChats => '未分组';
 
   @override
   String smUiWorkspaceRunning(int n) {
@@ -15715,7 +15715,27 @@ class L10nZh extends L10n {
   String get smUiPinNotRestored => '置顶状态没有恢复';
 
   @override
-  String get smUiFoldersRetired => '文件夹已并入工作区：对话按工作区分组，和网页版同步。原来的文件夹仍保存在本机。';
+  String get smUiLayoutNested => '按工作区树';
+
+  @override
+  String get smUiSortUpdated => '最近更新';
+
+  @override
+  String get smUiSortManual => '手动排序';
+
+  @override
+  String get smUiShowLess => '收起';
+
+  @override
+  String get smUiWorkspaceNewChat => '在这个工作区新建对话';
+
+  @override
+  String get smUiWorkspaceMore => '工作区操作';
+
+  @override
+  String smUiShowMore(int n) {
+    return '展开其余 $n 个对话';
+  }
 
   @override
   String starPromptTitle(int hours) {

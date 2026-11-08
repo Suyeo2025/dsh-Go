@@ -1,7 +1,8 @@
-// The workspace tree layout's data: `drawerTreeBlocks` (groups in the Host's
-// manual order, the pinned zone, 其它对话, filters, a selected workspace),
-// the layout / folded groups kept per host, 全选 over folded groups, and the
-// dispatch in `watchDrawerBlocks`.
+// The workspace layouts' data: `drawerTreeBlocks` (groups in the list's
+// order — 最近更新 by default, 手动排序 kept on this phone —, the pinned zone,
+// 未分组, filters, a selected workspace, 按工作区树's nesting), the layout /
+// folded groups / manual order kept per host, 全选 over folded groups, and
+// the dispatch in `watchDrawerBlocks`.
 //
 //   flutter test test/drawer/tree_blocks_test.dart
 
@@ -42,7 +43,8 @@ List<SessionSummary> _sample() => [
   _s('f', const Duration(days: 3)),
 ];
 
-/// w1 orders c, a, b by hand (plus an archived x); w2 holds d; e, f are loose.
+/// w1 holds c, a, b (in that Host order, plus an archived x); w2 holds d;
+/// e, f are loose.
 final _workspaces = [
   _w('w1', ['c', 'x', 'a', 'b']),
   _w('w2', ['d']),
@@ -59,6 +61,7 @@ List<DrawerBlock> _tree({
   Map<String, DateTime> created = const {},
   String? selected,
   bool readOnly = false,
+  bool nested = false,
   Map<String, String> sectionStarts = const {},
 }) => drawerTreeBlocks(
   sessions: sessions ?? _sample(),
@@ -72,6 +75,7 @@ List<DrawerBlock> _tree({
   now: _now,
   selectedWorkspaceId: selected,
   readOnly: readOnly,
+  nested: nested,
   sectionStarts: sectionStarts,
 );
 
@@ -79,16 +83,17 @@ List<String> _ids(DrawerBlock b) => [for (final s in b.items) s.sessionId];
 
 void main() {
   group('drawerTreeBlocks', () {
-    test('one group per workspace in registry order, the Host order kept, then 其它对话', () {
+    test('one group per workspace in registry order, newest first inside (最近更新), then 未分组', () {
       final blocks = _tree();
       expect(blocks.map((b) => b.runtimeType), [WorkspaceBlock, WorkspaceBlock, WorkspaceBlock, LooseBlock]);
       final w1 = blocks[0] as WorkspaceBlock;
       expect(w1.workspace.workspaceId, 'w1');
-      // Manual order, not activity: c (older) before a (running, newest).
-      expect(_ids(w1), ['c', 'a', 'b']);
+      // As DSH Web: by updatedAt, not the Host's sessionIds order.
+      expect(_ids(w1), ['a', 'b', 'c']);
       expect(w1.pinnedCount, 0);
       expect(w1.runningCount, 1);
-      expect(w1.canReorder, isTrue);
+      // Drags only under 手动排序.
+      expect(w1.canReorder, isFalse);
       expect(w1.collapsed, isFalse);
       expect(_ids(blocks[1]), ['d']);
       // An empty workspace still has its group (count 0).
@@ -100,24 +105,32 @@ void main() {
       final w1 = _tree().first as WorkspaceBlock;
       expect(_ids(w1), isNot(contains('x')));
       final scoped = _tree(sessions: _sample().where((s) => s.sessionId != 'a').toList()).first;
-      expect(_ids(scoped), ['c', 'b']);
+      expect(_ids(scoped), ['b', 'c']);
     });
 
-    test('pinned members lead their group, each zone in the Host order', () {
+    test('pinned members lead their group, each zone newest first', () {
       final w1 = _tree(pinned: ['b', 'c', 'e']).first as WorkspaceBlock;
-      expect(_ids(w1), ['c', 'b', 'a']);
+      expect(_ids(w1), ['b', 'c', 'a']);
       expect(w1.pinnedCount, 2);
-      expect([for (final s in w1.pinned) s.sessionId], ['c', 'b']);
+      expect([for (final s in w1.pinned) s.sessionId], ['b', 'c']);
       expect([for (final s in w1.unpinned) s.sessionId], ['a']);
       // A pinned loose conversation stays in 其它对话, by the sort key.
       final loose = _tree(pinned: ['f']).whereType<LooseBlock>().single;
       expect(_ids(loose), ['e', 'f']);
     });
 
-    test('其它对话 follows the sort key; empty, it is left out', () {
+    test('创建时间 orders the groups and 未分组 too; empty, 未分组 is left out', () {
       final created = {'e': _now.subtract(const Duration(days: 9)), 'f': _now};
-      final byCreated = _tree(view: const DrawerView(loaded: true, sort: DrawerSort.created), created: created);
+      final byCreated = _tree(
+        view: const DrawerView(loaded: true, sort: DrawerSort.created),
+        created: created,
+      );
       expect(_ids(byCreated.whereType<LooseBlock>().single), ['f', 'e']);
+      final w1 = _tree(
+        view: const DrawerView(loaded: true, sort: DrawerSort.created),
+        created: {'a': _now.subtract(const Duration(days: 2)), 'b': _now, 'c': _now.subtract(const Duration(days: 1))},
+      ).first;
+      expect(_ids(w1), ['b', 'c', 'a']);
       final none = _tree(sessions: _sample().where((s) => !{'e', 'f'}.contains(s.sessionId)).toList());
       expect(none.whereType<LooseBlock>(), isEmpty);
     });
@@ -149,13 +162,18 @@ void main() {
       final only = blocks.single as WorkspaceBlock;
       expect(only.workspace.workspaceId, 'w1');
       expect(only.collapsed, isFalse);
-      expect(_ids(only), ['c', 'a', 'b']);
+      expect(_ids(only), ['a', 'b', 'c']);
       // A selection the list doesn't have falls back to the whole tree.
       expect(_tree(selected: 'gone').length, 4);
     });
 
     test('every conversation shows once: the first workspace claiming it wins', () {
-      final blocks = _tree(workspaces: [_w('w1', ['a', 'b']), _w('w2', ['b', 'd'])]);
+      final blocks = _tree(
+        workspaces: [
+          _w('w1', ['a', 'b']),
+          _w('w2', ['b', 'd']),
+        ],
+      );
       expect(_ids(blocks[0]), ['a', 'b']);
       expect(_ids(blocks[1]), ['d']);
       expect(_ids(blocks[2]), ['c', 'e', 'f']);
@@ -167,6 +185,108 @@ void main() {
       expect(w1.collapsed, isTrue);
       expect(w1.items, hasLength(3));
       expect(drawerSelectableIds(blocks), ['d', 'e', 'f']);
+    });
+
+    group('手动排序', () {
+      const manual = DrawerView(
+        loaded: true,
+        sort: DrawerSort.manual,
+        manualOrder: {
+          'w1': ['c', 'a', 'b'],
+        },
+      );
+
+      test('the order kept on this phone; ones it does not know first, newest first', () {
+        final w1 = _tree(view: manual).first as WorkspaceBlock;
+        expect(_ids(w1), ['c', 'a', 'b']);
+        expect(w1.canReorder, isTrue);
+        final known = _tree(
+          view: const DrawerView(
+            loaded: true,
+            sort: DrawerSort.manual,
+            manualOrder: {
+              'w1': ['b'],
+            },
+          ),
+        ).first;
+        expect(_ids(known), ['a', 'c', 'b']);
+        // No order kept yet for w2: newest first.
+        expect(_ids(_tree(view: manual)[1]), ['d']);
+      });
+
+      test('pinned ones still lead, each zone in the kept order', () {
+        final w1 = _tree(view: manual, pinned: ['b', 'c']).first as WorkspaceBlock;
+        expect(_ids(w1), ['c', 'b', 'a']);
+        expect(w1.pinnedCount, 2);
+      });
+
+      test('other sorts ignore it', () {
+        final w1 = _tree(
+          view: const DrawerView(
+            loaded: true,
+            manualOrder: {
+              'w1': ['c', 'a', 'b'],
+            },
+          ),
+        ).first;
+        expect(_ids(w1), ['a', 'b', 'c']);
+      });
+    });
+
+    group('按工作区树', () {
+      Workspace at(String id, String path, [List<String> sessionIds = const []]) =>
+          Workspace(workspaceId: id, path: path, title: id, sessionIds: sessionIds);
+
+      test('owningParentFolder: the longest registered prefix, a whole segment, case kept', () {
+        const roots = ['/root/code', '/root/code/app', '/root', '/Root/x', '/root/codex'];
+        expect(owningParentFolder('/root/code/app/lib', roots), '/root/code/app');
+        expect(owningParentFolder('/root/code/app/', roots), '/root/code');
+        expect(owningParentFolder('/root/codex', roots), '/root');
+        expect(owningParentFolder('/root/x', roots), '/root');
+        expect(owningParentFolder('/root', roots), isNull);
+        expect(owningParentFolder(r'C:\work\a', [r'C:\work']), 'C:/work');
+      });
+
+      test('registered ones nest under their parent (no unregistered steps); top level in list order', () {
+        final blocks = _tree(
+          nested: true,
+          sessions: _sample(),
+          workspaces: [
+            at('code', '/root/code', ['a']),
+            at('deep', '/root/code/app/lib', ['b']),
+            at('notes', '/root/notes', ['d']),
+            at('app', '/root/code/app', ['c']),
+          ],
+          sectionStarts: {'code': '置顶'},
+        );
+        final groups = blocks.whereType<WorkspaceBlock>().toList();
+        expect([for (final g in groups) g.workspace.workspaceId], ['code', 'notes']);
+        final code = groups.first;
+        expect(code.sectionTitle, isNull, reason: 'no section headings in the tree');
+        expect([for (final c in code.children) c.workspace.workspaceId], ['app']);
+        final app = code.children.single;
+        expect(app.depth, 1);
+        expect([for (final c in app.children) (c.workspace.workspaceId, c.depth)], [('deep', 2)]);
+        expect(_ids(code), ['a']);
+        // Nested groups' rows come before the parent's own.
+        expect(drawerSelectableIds(blocks), ['b', 'c', 'a', 'd', 'e', 'f']);
+        expect(
+          [for (final g in drawerWorkspaceGroups(blocks)) g.workspace.workspaceId],
+          ['code', 'app', 'deep', 'notes'],
+        );
+      });
+
+      test('a folded parent hides the groups under it from 全选', () {
+        final blocks = _tree(
+          nested: true,
+          view: const DrawerView(loaded: true, collapsedWorkspaces: {'code'}),
+          workspaces: [
+            at('code', '/root/code', ['a']),
+            at('app', '/root/code/app', ['c']),
+          ],
+        );
+        expect(drawerSelectableIds(blocks), ['b', 'd', 'e', 'f']);
+      });
     });
 
     test('read-only lists cannot reorder; section headings land on the first group', () {
@@ -183,6 +303,25 @@ void main() {
       expect(old.collapsedWorkspaces, isEmpty);
       // Untouched views write exactly what older builds wrote.
       expect(old.toJson().keys, ['folders', 'sort']);
+      final manual = DrawerView.fromJson(
+        jsonDecode(
+          jsonEncode(
+            const DrawerView(
+              loaded: true,
+              sort: DrawerSort.manual,
+              layout: DrawerLayout.nested,
+              manualOrder: {
+                'w1': ['b', 'a'],
+              },
+            ).toJson(),
+          ),
+        ),
+      );
+      expect(manual.sort, DrawerSort.manual);
+      expect(manual.layout, DrawerLayout.nested);
+      expect(manual.manualOrder, {
+        'w1': ['b', 'a'],
+      });
 
       const view = DrawerView(loaded: true, layout: DrawerLayout.tree, collapsedWorkspaces: {'w1', 'w2'});
       final json = jsonDecode(jsonEncode(view.toJson())) as Map<String, Object?>;
@@ -263,7 +402,7 @@ void main() {
     expect(groups.first.sectionTitle, isNotNull);
     expect(groups[1].sectionTitle, '个人');
     expect([for (final s in groups.last.items) s.sessionId], ['s1', 's2', 's4', 's6']);
-    expect(groups.every((g) => g.canReorder), isTrue);
+    expect(groups.every((g) => !g.canReorder), isTrue, reason: '最近更新: no drags');
     expect([for (final s in blocks!.whereType<LooseBlock>().single.items) s.sessionId], ['s5']);
     // Let the list's debounced reads run out.
     await tester.pumpWidget(const SizedBox());

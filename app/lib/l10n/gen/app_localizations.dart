@@ -25421,7 +25421,7 @@ abstract class L10n {
   /// No description provided for @remoteWorkspaceRemoveBody.
   ///
   /// In zh, this message translates to:
-  /// **'文件夹和对话都会保留'**
+  /// **'主机上的文件夹和对话都会保留，这些对话会归到「未分组」'**
   String get remoteWorkspaceRemoveBody;
 
   /// No description provided for @remoteWorkspaceRemove.
@@ -28649,7 +28649,7 @@ abstract class L10n {
   /// No description provided for @smUiLayoutTime.
   ///
   /// In zh, this message translates to:
-  /// **'按时间'**
+  /// **'单列表'**
   String get smUiLayoutTime;
 
   /// No description provided for @smUiLayoutTree.
@@ -28667,7 +28667,7 @@ abstract class L10n {
   /// No description provided for @smUiOtherChats.
   ///
   /// In zh, this message translates to:
-  /// **'其它对话'**
+  /// **'未分组'**
   String get smUiOtherChats;
 
   /// No description provided for @smUiWorkspaceRunning.
@@ -28736,11 +28736,47 @@ abstract class L10n {
   /// **'置顶状态没有恢复'**
   String get smUiPinNotRestored;
 
-  /// No description provided for @smUiFoldersRetired.
+  /// No description provided for @smUiLayoutNested.
   ///
   /// In zh, this message translates to:
-  /// **'文件夹已并入工作区：对话按工作区分组，和网页版同步。原来的文件夹仍保存在本机。'**
-  String get smUiFoldersRetired;
+  /// **'按工作区树'**
+  String get smUiLayoutNested;
+
+  /// No description provided for @smUiSortUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近更新'**
+  String get smUiSortUpdated;
+
+  /// No description provided for @smUiSortManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动排序'**
+  String get smUiSortManual;
+
+  /// No description provided for @smUiShowLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get smUiShowLess;
+
+  /// No description provided for @smUiWorkspaceNewChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'在这个工作区新建对话'**
+  String get smUiWorkspaceNewChat;
+
+  /// No description provided for @smUiWorkspaceMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作区操作'**
+  String get smUiWorkspaceMore;
+
+  /// No description provided for @smUiShowMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开其余 {n} 个对话'**
+  String smUiShowMore(int n);
 
   /// The star prompt's first line. hours is the whole hours of use so far, rounded down; 0 is half an hour (the first ask comes after 30 minutes). The word joiner keeps the ~ on the line of the word before it.
   ///

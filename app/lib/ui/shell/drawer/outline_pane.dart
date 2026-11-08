@@ -34,9 +34,7 @@ class OutlinePane extends ConsumerWidget {
     final l10n = context.l10n;
     final happening = ref.watch(happeningProvider.select((list) => list.length));
     final sections = ref.watch(workspaceSectionsProvider);
-    final folders = drawerFoldersShown
-        ? ref.watch(drawerViewProvider.select((v) => v.folders))
-        : const <DrawerFolder>[];
+    final folders = ref.watch(drawerViewProvider.select((v) => v.folders));
     final marks = ref.watch(outlineMarksProvider);
     final workspaces = [for (final section in sections) ...section.items];
     return Semantics(
@@ -119,10 +117,23 @@ class OutlinePane extends ConsumerWidget {
   static void focusWorkspace(WidgetRef ref, String workspaceId) {
     final view = ref.read(drawerViewProvider);
     final filtered = ref.read(selectedWorkspaceIdProvider) != null;
-    if (view.layout == DrawerLayout.tree && !filtered) {
+    if (view.layout != DrawerLayout.time && !filtered) {
       final notifier = ref.read(drawerViewProvider.notifier);
-      for (final w in ref.read(workspacesProvider).workspaces) {
-        final fold = w.workspaceId != workspaceId;
+      final workspaces = ref.read(workspacesProvider).workspaces;
+      // 按工作区树: the groups it is nested in stay open too.
+      final open = {workspaceId};
+      if (view.layout == DrawerLayout.nested) {
+        final paths = [for (final w in workspaces) w.path];
+        var parent = owningParentFolder(ref.read(workspacesProvider).byId(workspaceId)?.path ?? '', paths);
+        while (parent != null) {
+          for (final w in workspaces) {
+            if (workspaceFolderPath(w.path) == parent) open.add(w.workspaceId);
+          }
+          parent = owningParentFolder(parent, paths);
+        }
+      }
+      for (final w in workspaces) {
+        final fold = !open.contains(w.workspaceId);
         if (view.collapsedWorkspaces.contains(w.workspaceId) != fold) {
           unawaited(notifier.setWorkspaceCollapsed(w.workspaceId, fold));
         }
@@ -133,12 +144,11 @@ class OutlinePane extends ConsumerWidget {
     ref.read(outlineScrollTopProvider.notifier).request();
   }
 
-  /// A folder key: the time layout (folders live there), that folder open
-  /// and the others closed.
+  /// A folder key: that folder open and the others closed (folders head
+  /// the list in either layout).
   static void focusFolder(WidgetRef ref, String folderId) {
     final notifier = ref.read(drawerViewProvider.notifier);
     final view = ref.read(drawerViewProvider);
-    if (view.layout != DrawerLayout.time) unawaited(notifier.setLayout(DrawerLayout.time));
     for (final f in view.folders) {
       final close = f.id != folderId;
       if (f.collapsed != close) unawaited(notifier.setCollapsed(f.id, close));
