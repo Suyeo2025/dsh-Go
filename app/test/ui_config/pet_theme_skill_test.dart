@@ -33,13 +33,13 @@ void main() {
   test('the shipped scripts are the app/tool originals, not forks', () async {
     final bundle = await loadUiSkillBundle(readAssetFromDisk, petThemeSkillName);
     for (final name in ['pet_theme_convert.py', 'pet_svg_frames.py', 'make_pet_pack.py']) {
-      // Shipped as `<name>.txt` without the `#!` line: App Store validation rejects any bundled
-      // .py or #! file as unsigned code (ITMS-90035); the skill runs them with python3.
+      // Shipped as `<stem>_script.txt` without the `#!` line: App Store validation rejects any
+      // bundled #! file or name containing .py as unsigned code; the skill runs them with python3.
       final original = File(['tool', name].join('/')).readAsStringSync().replaceFirst(RegExp(r'^#![^\n]*\n'), '');
       expect(
         bundle.files[['scripts', name].join('/')],
         original,
-        reason: 'app/tool/$name changed: copy it, minus its #! line, to assets/skills/pet-theme/$name.txt',
+        reason: 'app/tool/$name changed: copy it, minus its #! line, to assets/skills/pet-theme/${name.replaceAll('.py', '')}_script.txt',
       );
     }
   });
