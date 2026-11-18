@@ -10383,7 +10383,7 @@ class L10nEn extends L10n {
 
   @override
   String get iosPhoneLinkDdiHint =>
-      'Some features need it. About 17 MB from the third-party DeveloperDiskImage mirror (not Apple\'s download site), checked against fixed hashes, then personalized for this phone by Apple.';
+      'Some features need it. About 33 MB from the third-party DeveloperDiskImage repository and its jsDelivr copies (not Apple\'s download site), checked against fixed hashes, then personalized for this phone by Apple. It downloads before connecting: tap Prepare while another VPN is on to fetch it first; downloaded files are kept.';
 
   @override
   String get iosPhoneLinkDdiPrepare => 'Prepare';
@@ -10471,7 +10471,8 @@ class L10nEn extends L10n {
   String get iosPhoneLinkErrorDdiNeeded => 'The developer disk image needs preparing first.';
 
   @override
-  String get iosPhoneLinkErrorDdiDownload => 'The download didn\'t work. Check the network and try again.';
+  String get iosPhoneLinkErrorDdiDownload =>
+      'The download didn\'t work. Disconnect LocalDevVPN, switch back to a network or proxy that works, tap Prepare, then connect LocalDevVPN and check.';
 
   @override
   String get iosPhoneLinkErrorDdiIntegrity => 'The downloaded image failed its check and was thrown away.';

@@ -72,11 +72,18 @@ final class IOSPhoneDDICache {
     }
   }
 
-  static func source(_ variant: Variant, asset: Asset) -> URL {
+  /// The same pinned commit from GitHub, then jsDelivr's copies of it (reachable where
+  /// raw.githubusercontent.com is not). Every byte is checked against the pinned hash.
+  static func sources(_ variant: Variant, asset: Asset) -> [URL] {
     let directory = variant == .personalized ? "Xcode_iOS_DDI_Personalized" : "Xcode_iOS_DDI_Cryptex"
+    let path = "PersonalizedImages/\(directory)/\(asset.filename)"
     // Exact commit and filenames; neither the model nor a channel argument can
     // select a host, URL, archive entry, hash, or destination path.
-    return URL(string: "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/\(sourceCommit)/PersonalizedImages/\(directory)/\(asset.filename)")!
+    return [
+      "https://raw.githubusercontent.com/doronz88/DeveloperDiskImage/\(sourceCommit)/\(path)",
+      "https://cdn.jsdelivr.net/gh/doronz88/DeveloperDiskImage@\(sourceCommit)/\(path)",
+      "https://fastly.jsdelivr.net/gh/doronz88/DeveloperDiskImage@\(sourceCommit)/\(path)",
+    ].map { URL(string: $0)! }
   }
 
   func status() -> [String: Any] {
@@ -117,14 +124,28 @@ final class IOSPhoneDDICache {
       if cached == true {
         completed += asset.bytes; report(completed, total: total, id: preparation, sink: progress); continue
       }
-      let temporary = ".download-" + UUID().uuidString
-      defer { directory.remove(temporary) }
       let before = completed
-      let transfer = IOSPhoneDDITransfer(source: Self.source(variant, asset: asset), directory: directory, temporary: temporary,
-        asset: asset, progress: { [weak self] received in
-          Task { @MainActor in self?.report(before + received, total: total, id: preparation, sink: progress) }
-        })
-      try await transfer.run()
+      var fetched: String?
+      var failure: Error = IOSPhoneDDIError.unavailable
+      for source in Self.sources(variant, asset: asset) {
+        let temporary = ".download-" + UUID().uuidString
+        let transfer = IOSPhoneDDITransfer(source: source, directory: directory, temporary: temporary,
+          asset: asset, progress: { [weak self] received in
+            Task { @MainActor in self?.report(before + received, total: total, id: preparation, sink: progress) }
+          })
+        do {
+          try await transfer.run()
+          fetched = temporary
+          break
+        } catch IOSPhoneDDIError.cancelled {
+          directory.remove(temporary); throw IOSPhoneDDIError.cancelled
+        } catch {
+          // Unreachable, refused or wrong bytes: the next copy of the same pinned file.
+          directory.remove(temporary); failure = error
+        }
+      }
+      guard let temporary = fetched else { throw failure }
+      defer { directory.remove(temporary) }
       try Task.checkCancellation()
       // Each immutable catalog file is individually published atomically. A
       // cancelled partial bundle is never accepted by Rust's all-file checks.
@@ -280,7 +301,7 @@ private final class IOSPhoneDDITransfer: NSObject, URLSessionDownloadDelegate, @
     config.urlCredentialStorage = nil
     config.httpAdditionalHeaders = ["Accept-Encoding": "identity"]
     config.requestCachePolicy = .reloadIgnoringLocalCacheData
-    config.timeoutIntervalForRequest = 60
+    config.timeoutIntervalForRequest = 20
     config.timeoutIntervalForResource = 600
     return URLSession(configuration: config, delegate: self, delegateQueue: nil)
   }()

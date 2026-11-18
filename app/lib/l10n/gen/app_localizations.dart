@@ -18221,7 +18221,7 @@ abstract class L10n {
   /// No description provided for @iosPhoneLinkDdiHint.
   ///
   /// In zh, this message translates to:
-  /// **'部分功能需要。约 17 MB，来自第三方 DeveloperDiskImage 镜像仓库（不是 Apple 下载站），按固定哈希校验，再由 Apple 为这台手机个性化。'**
+  /// **'部分功能需要。约 33 MB，来自第三方 DeveloperDiskImage 镜像仓库及其 jsDelivr 副本（不是 Apple 下载站），按固定哈希校验，再由 Apple 为这台手机个性化。先下载、再连接：可以在开着别的 VPN 时点准备先下好，下过的不再下。'**
   String get iosPhoneLinkDdiHint;
 
   /// No description provided for @iosPhoneLinkDdiPrepare.
@@ -18377,7 +18377,7 @@ abstract class L10n {
   /// No description provided for @iosPhoneLinkErrorDdiDownload.
   ///
   /// In zh, this message translates to:
-  /// **'镜像下载没成功。检查网络后再试。'**
+  /// **'镜像下载没成功。可以先断开 LocalDevVPN、换回能上网的网络或代理再点准备，下好后再连 LocalDevVPN 检查。'**
   String get iosPhoneLinkErrorDdiDownload;
 
   /// No description provided for @iosPhoneLinkErrorDdiIntegrity.

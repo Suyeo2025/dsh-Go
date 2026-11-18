@@ -193,23 +193,32 @@ final class IOSPhoneLink: NSObject, FlutterStreamHandler, @preconcurrency UIDocu
         guard !IOSPhoneControl.shared.hasActivePhoneTask else { return self.answer(false, code: "ERR_PHONE_BUSY") }
         if mount {
           let allowed = await self.ask(title: "准备本机开发者镜像？",
-            message: "需要时会下载约 17 MB 的固定校验镜像，并向 Apple 请求本机个性化，再挂载到这台手机。镜像来自 DeveloperDiskImage 镜像仓库；不会卸载或替换其他正在使用的镜像。",
+            message: "先下载固定校验的镜像（约 33 MB，已下载过的跳过；可以在开着别的 VPN 时先下好），再连接本机服务、向 Apple 请求本机个性化并挂载。镜像来自 DeveloperDiskImage 镜像仓库及其 jsDelivr 副本；不会卸载或替换其他正在使用的镜像。",
             choices: [("mount", "下载并挂载"), ("cancel", "取消")])
           guard allowed == "mount", self.current(id), self.foreground else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
         }
         let live = { [weak self] in self?.current(id) == true && self?.enabled == true }
-        var checked = await self.core.prepare(ownerID: coreOwner, allowDDIMount: mount, current: live)
-        if mount, case .failure(let failure) = checked, failure.code == "ERR_PHONE_DDI_CACHE_REQUIRED",
-          let name = failure.variant, let variant = IOSPhoneDDICache.Variant(rawValue: name), live() {
-          do {
-            try await self.cache.prepare(variant) { [weak self] done, total in
-              guard let self, self.current(id) else { return }
-              self.progress = ["stage": "downloading", "completedBytes": done, "totalBytes": total]
-              self.emit()
+        // Download before connecting: the connection needs LocalDevVPN, which replaces any other
+        // VPN (a proxy the download may need). Cached files are skipped.
+        var downloadFailure: Error?
+        if mount {
+          for variant in IOSPhoneDDICache.Variant.allCases {
+            do {
+              try await self.cache.prepare(variant) { [weak self] done, total in
+                guard let self, self.current(id) else { return }
+                self.progress = ["stage": "downloading", "completedBytes": done, "totalBytes": total]
+                self.emit()
+              }
+            } catch {
+              guard live() else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
+              downloadFailure = downloadFailure ?? error
             }
-            guard live() else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
-            checked = await self.core.prepare(ownerID: coreOwner, allowDDIMount: true, current: live)
-          } catch { self.core.stop(ownerID: coreOwner); return self.answer(false, code: self.safeCode(error)) }
+          }
+          guard live() else { return self.answer(false, code: "ERR_PHONE_CANCELLED") }
+        }
+        let checked = await self.core.prepare(ownerID: coreOwner, allowDDIMount: mount, current: live)
+        if case .failure(let failure) = checked, failure.code == "ERR_PHONE_DDI_CACHE_REQUIRED", let downloadFailure {
+          self.core.stop(ownerID: coreOwner); return self.answer(false, code: self.safeCode(downloadFailure))
         }
         guard live() else { self.core.stop(ownerID: coreOwner); return self.answer(false, code: "ERR_PHONE_CANCELLED") }
         let snapshot = self.core.state
