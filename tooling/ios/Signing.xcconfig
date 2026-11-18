@@ -11,4 +11,6 @@ DG_PROFILE_ShareExtension = dg com.colex.dshgo.share
 DG_PROFILE_WhaleWakeActivity = dg com.colex.dshgo.activity
 // The Notification Service Extension (app/ios/NotificationService): decrypts dg pushes.
 DG_PROFILE_NotificationService = dg com.colex.dshgo.notify
+// The companion room home-screen widget (app/ios/CompanionWidget, upstream): its own App ID, no capability.
+DG_PROFILE_CompanionWidget = dg com.colex.dshgo.CompanionWidget
 PROVISIONING_PROFILE_SPECIFIER = $(DG_PROFILE_$(TARGET_NAME))

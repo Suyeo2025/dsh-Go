@@ -25,7 +25,7 @@ set -uo pipefail
 HERE=${0:A:h}
 source $HERE/env.sh
 
-UPLOAD=1; VALIDATE=0; SHARE=auto; ACTIVITY=auto; NOTIFY=auto; BN=$(date +%Y%m%d%H%M); BNAME=""
+UPLOAD=1; VALIDATE=0; SHARE=auto; ACTIVITY=auto; NOTIFY=auto; WIDGET=auto; BN=$(date +%Y%m%d%H%M); BNAME=""
 while (( $# )); do
   case $1 in
     --no-upload) UPLOAD=0 ;;
@@ -38,6 +38,8 @@ while (( $# )); do
     --no-activity) ACTIVITY=off ;;
     --notify) NOTIFY=on ;;
     --no-notify) NOTIFY=off ;;
+    --widget) WIDGET=on ;;
+    --no-widget) WIDGET=off ;;
     *) echo "unknown arg $1" >&2; exit 2 ;;
   esac
   shift
@@ -51,7 +53,7 @@ step() { echo "--- $* $(date '+%F %T')"; }
 die() { echo "FAILED: $*"; echo "TF_RC=1"; exit 1; }
 
 {
-step "start build=$BN upload=$UPLOAD validate=$VALIDATE share=$SHARE activity=$ACTIVITY notify=$NOTIFY"
+step "start build=$BN upload=$UPLOAD validate=$VALIDATE share=$SHARE activity=$ACTIVITY notify=$NOTIFY widget=$WIDGET"
 
 step preflight
 # App Store validation (ITMS-90035) treats any bundled file starting with "#!" as unsigned script
@@ -92,6 +94,12 @@ if print -r -- "$PROFILE_OUT" | grep -q "^profile \"$NOTIFY_PROFILE\" .* ACTIVE 
 if [[ $NOTIFY == auto ]]; then NOTIFY=$( (( HAVE_NOTIFY )) && echo on || echo off ); fi
 [[ $NOTIFY == on ]] && (( ! HAVE_NOTIFY )) && die "--notify: no ACTIVE '$NOTIFY_PROFILE' profile"
 echo "notify extension: $NOTIFY (profile: $HAVE_NOTIFY)"
+# The companion room widget (upstream CompanionWidget): its own App Store profile, no capability.
+WIDGET_PROFILE="dg $DG_BUNDLE_ID.CompanionWidget"
+if print -r -- "$PROFILE_OUT" | grep -q "^profile \"$WIDGET_PROFILE\" .* ACTIVE "; then HAVE_WIDGET=1; else HAVE_WIDGET=0; fi
+[[ $WIDGET == auto ]] && WIDGET=$( (( HAVE_WIDGET )) && echo on || echo off )
+[[ $WIDGET == on ]] && (( ! HAVE_WIDGET )) && die "--widget: no ACTIVE '$WIDGET_PROFILE' profile"
+echo "widget extension: $WIDGET (profile: $HAVE_WIDGET)"
 
 XCCONFIG=$HERE/Signing.xcconfig
 EXPORT_OPTIONS=$HERE/ExportOptions.plist
@@ -99,6 +107,7 @@ LEAVE_OUT=()
 [[ $SHARE == off ]] && LEAVE_OUT+=(ShareExtension)
 [[ $ACTIVITY == off ]] && LEAVE_OUT+=(WhaleWakeActivity)
 [[ $NOTIFY == off ]] && LEAVE_OUT+=(NotificationService)
+[[ $WIDGET == off ]] && LEAVE_OUT+=(CompanionWidget)
 if (( ${#LEAVE_OUT} )); then
   # This archive only: those extensions neither built nor embedded (the project file is edited and
   # restored on exit; targets and code stay).
@@ -111,7 +120,7 @@ p = sys.argv[1]
 s = open(p, encoding='utf-8').read()
 for name in sys.argv[2:]:
     embed = re.search(r'\t+(\w+) /\* ' + name + r'\.appex in Embed Foundation Extensions \*/,\n', s)
-    target = re.search(r'(\w+) /\* ' + name + r' \*/ = \{\n\t+isa = PBXNativeTarget;', s)
+    target = re.search(r'(\w+) /\* ' + name + r' \*/ = \{[^{}]*?isa = PBXNativeTarget;', s)
     assert embed and target, name + ' not found in the project'
     s = s.replace(embed.group(0), '', 1)
     # The Runner dependency whose proxy points at the extension target.
@@ -129,6 +138,7 @@ PY
   }
   [[ $ACTIVITY == off ]] && drop_export $DG_BUNDLE_ID.activity
   [[ $NOTIFY == off ]] && drop_export $DG_BUNDLE_ID.notify
+  [[ $WIDGET == off ]] && drop_export $DG_BUNDLE_ID.CompanionWidget
 fi
 if [[ $SHARE == off ]]; then
   # The app without the App Group entitlement (nothing to share it with).

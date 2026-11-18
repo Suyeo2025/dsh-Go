@@ -2,30 +2,32 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>method</key>
-	<string>app-store-connect</string>
 	<key>destination</key>
 	<string>export</string>
-	<key>teamID</key>
-	<string>4JV8BHB2KW</string>
-	<key>signingStyle</key>
-	<string>manual</string>
-	<key>signingCertificate</key>
-	<string>Apple Distribution</string>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+	<key>method</key>
+	<string>app-store-connect</string>
 	<key>provisioningProfiles</key>
 	<dict>
 		<key>com.colex.dshgo</key>
 		<string>dg com.colex.dshgo</string>
-		<key>com.colex.dshgo.share</key>
-		<string>dg com.colex.dshgo.share</string>
+		<key>com.colex.dshgo.CompanionWidget</key>
+		<string>dg com.colex.dshgo.CompanionWidget</string>
 		<key>com.colex.dshgo.activity</key>
 		<string>dg com.colex.dshgo.activity</string>
 		<key>com.colex.dshgo.notify</key>
 		<string>dg com.colex.dshgo.notify</string>
+		<key>com.colex.dshgo.share</key>
+		<string>dg com.colex.dshgo.share</string>
 	</dict>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
+	<key>signingStyle</key>
+	<string>manual</string>
+	<key>teamID</key>
+	<string>4JV8BHB2KW</string>
 	<key>uploadSymbols</key>
 	<true/>
-	<key>manageAppVersionAndBuildNumber</key>
-	<false/>
 </dict>
 </plist>

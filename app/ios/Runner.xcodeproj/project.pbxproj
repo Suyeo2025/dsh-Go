@@ -204,7 +204,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				D55100000000000000000015,
+				D55100000000000000000015 /* CompanionWidget.appex in Embed Foundation Extensions */,
 				D5480000000000000000B008 /* ShareExtension.appex in Embed Foundation Extensions */,
 				F7D2A0162F0C000100A1B2C3 /* WhaleWakeActivity.appex in Embed Foundation Extensions */,
 				A9C4E10B2F0D000100A1B2C3 /* NotificationService.appex in Embed Foundation Extensions */,
@@ -1312,7 +1312,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Runner/Runner-Release.entitlements";
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1519,7 +1519,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Runner/Runner-Release.entitlements";
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

@@ -33,6 +33,7 @@ const BUNDLES = [
   { id: `${MAIN}.share`, name: 'DSH Go Share', caps: ['APP_GROUPS'] },
   { id: `${MAIN}.activity`, name: 'DSH Go Activity', caps: [], optional: true },
   { id: `${MAIN}.notify`, name: 'DSH Go Notify', caps: [], optional: true },
+  { id: `${MAIN}.CompanionWidget`, name: 'DSH Go Widget', caps: [], optional: true },
 ];
 const renew = process.argv.includes('--renew');
 const storeOnly = process.argv.includes('--store');
