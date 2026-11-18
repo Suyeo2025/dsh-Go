@@ -1,2 +1,3 @@
-// Share UI does not link the main app's optional phone-control library.
+// App extensions (share, Live Activity, notification service) do not link the main app's optional
+// phone-control library.
 #include "../Flutter/Generated.xcconfig"

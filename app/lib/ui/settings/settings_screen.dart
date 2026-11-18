@@ -16,6 +16,7 @@ import '../../state/engine_settings_state.dart';
 import '../../state/features_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/media_generation.dart';
+import '../../state/ios_phone_link_state.dart';
 import '../../state/phone_state.dart';
 import '../../state/plugins_state.dart';
 import '../../state/sessions_state.dart';
@@ -113,11 +114,15 @@ class SettingsScreen extends ConsumerWidget {
         : null;
     // 能力.
     final phone = android || ios ? ref.watch(phoneProvider) : null;
+    // iOS: ready by the on-device connection (switch + pairing record) or the XCTest runner, as
+    // the 手机操控 page says.
+    final link = ios ? ref.watch(phoneLinkProvider).status : null;
+    final iosReady = link != null && link.enabled && link.pairingPresent;
     final phoneValue = phone == null || !phone.loaded || !phone.status.ready
         ? null
         : !phone.status.enabled
         ? l10n.hubValueOff
-        : (ios ? phone.status.bridgeListening : phone.status.a11y.ok)
+        : (ios ? iosReady || phone.status.bridgeListening : phone.status.a11y.ok)
         ? l10n.pluginsTurnedOn
         : l10n.hubValueOneStep;
     final plugins = ref.watch(installedPluginsProvider.select((s) => s.value?.length));
