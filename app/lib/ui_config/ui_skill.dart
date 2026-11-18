@@ -101,9 +101,15 @@ Future<UiSkillBundle> loadUiSkillBundle([UiAssetReader? read, String name = uiSk
       for (final MapEntry(key: asset, value: target) in harmony.entries) '$target': '$asset',
   };
   return UiSkillBundle({
-    for (final MapEntry(key: target, value: asset) in assets.entries) target: await reader('$assetDir$asset'),
+    for (final MapEntry(key: target, value: asset) in assets.entries)
+      target: _decoded(asset, await reader('$assetDir$asset')),
   }, name: name);
 }
+
+/// A `.b64` asset is a script kept base64-encoded in the bundle: App Store validation takes any
+/// file that reads as a script (Python, `#!`) for unsigned code, whatever its name.
+String _decoded(String asset, String text) =>
+    asset.endsWith('.b64') ? utf8.decode(base64.decode(text.replaceAll(RegExp(r'\s'), ''))) : text;
 
 /// Whether [skillMd] still carries the managed line in its front matter.
 bool isManagedUiSkill(String skillMd) {

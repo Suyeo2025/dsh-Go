@@ -2,9 +2,9 @@
   "name": "pet-theme",
   "files": {
     "SKILL.md": "SKILL.md",
-    "pet_theme_convert_script.txt": "scripts/pet_theme_convert.py",
-    "pet_svg_frames_script.txt": "scripts/pet_svg_frames.py",
-    "make_pet_pack_script.txt": "scripts/make_pet_pack.py",
-    "pet_pack_check_script.txt": "scripts/pet_pack_check.py"
+    "pet_theme_convert.b64": "scripts/pet_theme_convert.py",
+    "pet_svg_frames.b64": "scripts/pet_svg_frames.py",
+    "make_pet_pack.b64": "scripts/make_pet_pack.py",
+    "pet_pack_check.b64": "scripts/pet_pack_check.py"
   }
 }

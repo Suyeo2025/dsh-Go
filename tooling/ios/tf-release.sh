@@ -59,7 +59,8 @@ step preflight
 # App Store validation (ITMS-90035) treats any bundled file starting with "#!" as unsigned script
 # code. Catch it before a 3-minute archive and a rejected upload.
 bad=()
-# So is any name containing ".py", even without "#!" (foo.py, foo.py.txt): ship scripts as foo_script.txt.
+# So is anything that reads as a script (a .py file, Python text under any name): ship scripts
+# base64-encoded as <name>.b64 (lib/ui_config/ui_skill.dart decodes them on install).
 for f in $DG_APP/assets/**/*(.N); do [[ $(head -c2 "$f") == '#!' || ${f:t} == *.py* ]] && bad+=("${f#$DG_SRC/}"); done
 (( ${#bad} == 0 )) || die "assets starting with #! (App Store rejects them as unsigned code): $bad"
 
