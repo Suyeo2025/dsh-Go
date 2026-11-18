@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use futures::StreamExt;
 use idevice::{ReadWrite, RsdService};
 use idevice::core_device::{AppServiceClient, ScreenCaptureServiceClient, ImageFormat,
     UniversalHidServiceClient, IndigoHidClient, MainKeyboardService, KeyboardUsage,
@@ -878,8 +879,15 @@ impl Session {
     }
     async fn apps(&mut self) -> Result<Payload, Failure> {
         let mut client = AppServiceClient::connect_rsd(&mut self.tunnel.adapter, &mut self.tunnel.handshake).await.map_err(|_| SERVICE)?;
-        let apps = client.list_apps(false, true, false, false, true).await.map_err(|_| SERVICE)?;
-        let bytes = application_catalog(apps.into_iter().map(|app| (app.name, app.bundle_identifier)))?;
+        // `listapps` never answers on iOS 27 (dtappserviced takes the request and goes silent);
+        // `streamapplist`, what Xcode uses, does. Read the stream to its end.
+        let mut stream = std::pin::pin!(client.stream_apps(false, true, false, false, true));
+        let mut apps = Vec::new();
+        while let Some(app) = stream.next().await {
+            let app = app.map_err(|_| SERVICE)?;
+            apps.push((app.name, app.bundle_identifier));
+        }
+        let bytes = application_catalog(apps)?;
         Ok(Payload::read("apps", "application/json", bytes))
     }
     async fn create_keyboard(&mut self, acted: &AtomicBool, frame: &Frame, id: &str) -> Result<(), Failure> {
