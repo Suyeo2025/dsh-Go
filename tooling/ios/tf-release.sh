@@ -161,7 +161,8 @@ cd $DG_APP || die "no $DG_APP"
 flutter pub get --enforce-lockfile || die "pub get"
 # 关于 › 版本 reads DSH_APP_VERSION (lib/state/app_info.dart), as tooling/build-apk.sh passes it.
 VNAME=${BNAME:-$(sed -n 's/^version: *\([^+]*\).*/\1/p' $DG_APP/pubspec.yaml)}
-flutter build ios --config-only --release --build-number "$BN" ${BNAME:+--build-name "$BNAME"} \
+# Signing is xcodebuild's (Signing.xcconfig): the project carries no team for flutter to check.
+flutter build ios --config-only --release --no-codesign --build-number "$BN" ${BNAME:+--build-name "$BNAME"} \
   --dart-define=DSH_APP_VERSION=$VNAME+$BN || die "flutter config-only"
 
 step "archive -> $A"
