@@ -48,6 +48,8 @@ EXCLUDES=(
   --exclude=DerivedData/
   # The on-device engine prepared on the Mac (tooling/ios/prepare-engine.sh), never in git.
   --exclude=app/ios/Engine/
+  # The optional phone-control library built on the Mac (tooling/ios/build-phone-self-runner.sh).
+  --exclude=app/ios/PhoneSelfRunnerNative/
   --exclude=.flutter-plugins-dependencies
   --exclude=.flutter-plugins
   --exclude=node_modules/
