@@ -59,7 +59,8 @@ step preflight
 # App Store validation (ITMS-90035) treats any bundled file starting with "#!" as unsigned script
 # code. Catch it before a 3-minute archive and a rejected upload.
 bad=()
-for f in $DG_APP/assets/**/*(.N); do [[ $(head -c2 "$f") == '#!' ]] && bad+=("${f#$DG_SRC/}"); done
+# A .py file is refused the same way even without "#!": ship scripts as <name>.py.txt.
+for f in $DG_APP/assets/**/*(.N); do [[ $(head -c2 "$f") == '#!' || $f == *.py ]] && bad+=("${f#$DG_SRC/}"); done
 (( ${#bad} == 0 )) || die "assets starting with #! (App Store rejects them as unsigned code): $bad"
 
 step keychain
