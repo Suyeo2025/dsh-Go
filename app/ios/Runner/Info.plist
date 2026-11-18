@@ -78,15 +78,18 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>DSH Go 用相机拍照，作为图片发送到对话中。DSH Go uses the camera to take photos you attach to a conversation.</string>
+	<string>DSH Go uses the camera to take photos you attach to a conversation.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>DSH Go 连接你在局域网里运行的 DSH 主机。DSH Go connects to DSH hosts running on your local network.</string>
+	<string>DSH Go connects to DSH hosts running on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>DSH Go 用麦克风录下语音，交给你的 DSH 主机转成文字。DSH Go records your voice and sends it to your DSH host to turn into text.</string>
+	<string>DSH Go records your voice and sends it to your DSH host to turn into text.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>DSH Go 把你要保存的图片和视频存入相册。DSH Go saves images and videos you choose to keep to your photo library.</string>
+	<string>DSH Go saves images and videos you choose to keep to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>DSH Go 从相册选取图片，作为附件发送到对话中。DSH Go reads photos you choose to attach to a conversation.</string>
+	<string>DSH Go reads photos you choose to attach to a conversation.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID or your device passcode to unlock DSH Go.</string>
+
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

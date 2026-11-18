@@ -1,0 +1,20 @@
+{
+  "privacyIosSection": "On this device",
+  "@privacyIosSection": { "description": "Section for device-local iOS privacy settings" },
+  "privacyIosBackgroundMask": "Hide app when switching apps",
+  "@privacyIosBackgroundMask": { "description": "Show a privacy cover in the iOS app switcher" },
+  "privacyIosBackgroundMaskHint": "Cover the screen in the app switcher",
+  "@privacyIosBackgroundMaskHint": { "description": "Explanation for the iOS app switcher privacy cover" },
+  "privacyIosHideTitles": "Hide other chat titles",
+  "@privacyIosHideTitles": { "description": "Hide titles except for the currently open chat" },
+  "privacyIosHideTitlesHint": "Hide titles in the chat list, except the open chat",
+  "@privacyIosHideTitlesHint": { "description": "Explanation of iOS chat title privacy" },
+  "privacyIosAppLock": "Require Face ID or passcode",
+  "@privacyIosAppLock": { "description": "Require device authentication to open the app" },
+  "privacyIosAppLockHint": "Authenticate when opening the app or returning after a minute",
+  "@privacyIosAppLockHint": { "description": "Explanation of iOS app lock behavior" },
+  "privacyIosAppLockUnavailable": "Set a device passcode to use app lock",
+  "@privacyIosAppLockUnavailable": { "description": "Shown when device authentication is unavailable" },
+  "privacyIosUnlock": "Unlock DSH Go",
+  "@privacyIosUnlock": { "description": "Label for the app-lock authentication action" }
+}

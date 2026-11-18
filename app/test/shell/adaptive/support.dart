@@ -12,6 +12,7 @@ import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/commands_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/drawer_view_state.dart' show drawerClockProvider;
+import 'package:dsh_app/state/features_state.dart' show jobsProvider;
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/notify_state.dart';
 import 'package:dsh_app/state/session_detail_state.dart';
@@ -155,6 +156,8 @@ List<Override> homeOverrides({
   sessionsProvider.overrideWith(() => _Sessions(sampleSessions())),
   drawerClockProvider.overrideWithValue(() => sampleNow),
   currentSessionProvider.overrideWith(() => FixedSession(session)),
+  // The chat header's jobs capsule streams `job/list`; no host answers here.
+  jobsProvider.overrideWith((ref, id) => const Stream.empty()),
   chatProvider.overrideWith2(
     (id) => FakeChatController(id, chat?.call(id) ?? (id == 's1' ? runInfoState() : const ChatState(loading: false))),
   ),

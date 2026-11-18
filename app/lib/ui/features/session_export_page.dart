@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../platform/platform_caps.dart';
 import '../../state/connection_state.dart';
 import '../../state/session_export.dart';
 import '../common/list_page_row.dart';
@@ -90,8 +91,8 @@ class _SessionExportPageState extends ConsumerState<SessionExportPage> {
               ),
               ListPageRow(
                 icon: AppIcons.download,
-                title: l10n.featuresExportSaveDownloads,
-                subtitle: l10n.featuresExportDownloadsHint,
+                title: isRemoteOnlyPlatform ? l10n.polishIosSaveToFiles : l10n.featuresExportSaveDownloads,
+                subtitle: isRemoteOnlyPlatform ? l10n.polishIosSaveToFilesHint : l10n.featuresExportDownloadsHint,
                 trailing: _spinner(_Action.save),
                 chevron: _busy != _Action.save,
                 onTap: idle ? () => _run(_Action.save) : null,

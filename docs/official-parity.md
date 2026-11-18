@@ -1,12 +1,12 @@
-# 官方功能对照（DSH 0.2.1-rc.5）
+# 官方功能对照（DSH 0.2.2）
 
-> 版本：按 DSH 0.2.1-rc.5（`dsh --version`）重核，核对于 2026-11-05。上一版（rc.2）逐项核对于 2026-10-24；rc.2 → rc.5 之间官方新增的能力在本版补进各表，App 一侧的状态以 2026-11-05 的 iOS 改进波次（HEAD `9824a42e` 之后的工作树）为准，见文末「iOS 改进波次记录」。
+> 版本：以 DSH 0.2.2（当前 Host release 0.2.2-rc.3）为核对基准；release 字符串仅供参考，不作为 Islands 兼容性硬门槛。上一版（0.2.1-rc.5）逐项核对于 2026-11-05；此后官方新增的能力在本版补进各表，App 一侧的状态以 2026-11-14 的 iOS 改进波次工作树为准，见文末「iOS 改进波次记录」。
 >
 > 依据：官方一侧读 `@deepseek-ai/dsh-client-ui-*`、`dsh-client-ui-entry-customization` 等包的 README；App 一侧每条状态都给了代码位置（相对 `app/`、`packages/`）。原生页面和流程的“有”，指代码和测试已就位；没有在真机上跑过的标「待真机」。
 >
 > 范围：同一份对照同时适用于 Android 和 iOS。iOS 版是纯远程客户端（`isRemoteOnlyPlatform`，`app/lib/platform/platform_caps.dart`），主要连「直连主机」（用户服务器上的官方 `dsh web`，没有 dsh-Go 引擎桥）；表里写 Android 的地方（本机引擎、桌面快捷方式、快速设置磁贴等）iOS 没有。
 
-结论：官方网页端（`dsh-client-ui-*`、`dsh-experimental-client-ui-*`、打包后的 `dsh-web-frontend`）用户能碰到的功能，App 里基本都有入口，而且大多有原生页面或原生流程（Cordis 插件面板的批准运行和插件界面仍在网页版）。按 rc.5 重核后，仍没有的只有这几项：会话列表的「按工作区树」视图与手动拖拽排序、右侧栏的 Split / Fullscreen、「创建你的插件」（创造模式草稿）入口、网页版 `Work details` 四档详细度在 App 自己聊天页的对应；对话详情里的子代理续聊 / 打断已经走官方 `subagents/*`，不算缺口（见 P2-7 一行）。「全部功能」优先原生入口，网页版仅保留独立入口和语音插件设置。汇总页在「全部功能」：抽屉底部身份栏的全部功能键、输入框 `/全部功能`；它只放「现在去做」的功能，设置类入口集中在 设置 里，末尾留一组「设置」快捷卡。设置本身按意图分组（AI、能力、外观、通用、主机、帮助与关于），首页顶部可以搜索（`docs/design/settings-ia.md`）。
+结论：官方网页端（`dsh-client-ui-*`、`dsh-experimental-client-ui-*`、打包后的 `dsh-web-frontend`）用户能碰到的功能，App 里基本都有入口，而且大多有原生页面或原生流程（Cordis 插件面板的批准运行和插件界面仍在网页版）。按 rc.5 重核后，仍没有的只有这几项：会话列表的「按工作区树」视图与手动拖拽排序、右侧栏的 Split / Fullscreen、「创建你的插件」（创造模式草稿）入口、网页版 `Work details` 四档详细度在 App 自己聊天页的对应；对话详情里的子代理续聊 / 打断已经走官方 `subagents/*`，不算缺口（见 P2-7 一行）。0.2.2 新增的 forge、个性化推荐卡片、账号通知和统计视图目前不做逐项原生实现，统一保留网页版入口兜底。其余「全部功能」优先原生入口，网页版仅保留独立入口和语音插件设置。汇总页在「全部功能」：抽屉底部身份栏的全部功能键、输入框 `/全部功能`；它只放「现在去做」的功能，设置类入口集中在 设置 里，末尾留一组「设置」快捷卡。设置本身按意图分组（AI、能力、外观、通用、主机、帮助与关于），首页顶部可以搜索（`docs/design/settings-ia.md`）。
 
 状态图例：☑️ 原生已有 · 🔄 原生做了一部分，其余在网页版或没做 · ⬜ 原生没有，入口是网页版深链 · ❌ 原生没有，也没有深链（官方有，App 暂未做；原因和排期见「缺口与后续」） · ➖ 手机上不适用（说明原因） · — App 故意不做。☑️ 指代码和测试已完成，不等于在真机上验证过；标「待真机」的项和还没在真机上验证的项列在文末「缺口与后续」。下表的「App 入口」里，「全部功能 › X」指汇总页里的一行；「网页版 › …」指深链落到的官方页面。
 
@@ -107,6 +107,15 @@
 | 插件清单（加载器全部行，只读） | ui-settings-plugin-inventory · 设置 › 内置插件 | ☑️ | 设置 › 引擎参数 › 插件清单 |
 | Cordis 插件面板（插件在运行中创建的动态插件） | ui-cordis · 侧栏左下角 | 🔄 | 全部功能 › Cordis（列表、状态、停止、移除）；批准运行和插件界面在网页版（Cordis 页 › 在网页版打开） |
 
+## 0.2.2 新增 Web 能力（有意不逐项原生化）
+
+| 官方功能 | 官方包 | 状态 | App 处理 |
+|---|---|---|---|
+| Forge：新会话 worktree、会话创建变更请求 | `dsh-experimental-client-ui-forge` | — | 不新增专用原生页面；用「网页版」入口访问主机 Web |
+| 操作卡片、创建建议、插件推荐 | `dsh-client-ui-action-cards`、`dsh-client-ui-creation-recommendations`、`dsh-client-ui-plugin-recommendations` | — | 不重做卡片 UI；保持通用工具呈现，并用「网页版」入口访问完整能力 |
+| 账号通知 | `dsh-client-ui-account-notifications` | — | 不新增专用原生通知页；用「网页版」入口访问 |
+| 统计视图 | `dsh-client-ui-stats` | — | 不新增专用原生统计页；用「网页版」入口访问 |
+
 ## 工作区、设置与外观
 
 | 官方功能 | 官方包 · 官方入口 | 状态 | App 入口 |
@@ -120,7 +129,7 @@
 | 快捷键（命令速查、按设备自定义键位） | ui-shortcuts、client-shortcuts | 🔄 | 外接硬件键盘（iPad、带键盘的 Android 平板）有一组固定快捷键：⌘N 新对话、⌘K 搜索、⌘⇧[ / ⌘⇧] 上一条 / 下一条对话、⌘. 停止、⌘, 设置、⌘ + 反斜杠键折叠列表、⌘⇧D 折叠详情、⌘/ 速查表（`ui/shell/shortcuts.dart`、`shortcuts_sheet.dart`，非苹果平台用 Ctrl）。键位不能自定义；网页版通用设置里仍可编辑它自己的。手机没有硬件键盘时不适用。待真机 |
 | 新手引导、预览版说明 | ui-settings-general、ui-settings-models | ☑️ | App 自己的引导页 |
 | 网页版整体 | dsh-web-frontend | ☑️ | 抽屉品牌行的切换键；全部功能 › 网页版；设置 › 界面 › 打开网页版。两处入口都按当前主机打开（`ui/web/dsh_web_launcher.dart` 的 `dshWebPage` / `openDshWeb`）：本机引擎仍是 `LocalWebScreen`，直连 / SSH 主机打开它自己的网页，没有可用网页时提示原因、不再显示「引擎没有运行」（`ui/settings/interface_page.dart`、`ui/shell/home_shell.dart` 的 `DrawerDestination.web`）。Android 上当前主机是远程主机时，同样改为打开该主机的网页。WKWebView 实际加载待真机 |
-| 第三方插件的网页界面（dsh-context 的 Context 视图、better-sidebar 的右栏、meow-memory 设置页等，用户实例上在用） | 各第三方包的 slot（`sidebar.panellist`、`conversation.view`、`sidebar.right.pane.tab`……） | 🔄 | App 用 islands（把官方页的某个 slot 嵌进原生页）显示：直连主机已放开（`ui/plugins/islands/island_gate.dart:50`），其余显示「在网页版打开」。iOS 有了 Swift 的 `dsh/islands`（`ios/Runner/IslandsChannel.swift`，只实现 `device`），WKWebView 最多 2 个岛（`island_budget.dart` 的 `maxWkWebViewIslands`）；隐藏中的岛在 iOS 用 1/255 透明度保证合成（`island_view.dart` 的 `islandHiddenOpacity`）。模拟器连直连主机实测：插件市场（`plugins.bundle.config`）岛化正常，meow-memory / dsh-context 走原生表单，dsh-im、better-sidebar 没有 config 座位、回落到网页版。直连主机没有 bridge，Context / Fleet 视图、better-sidebar 的 Files/Git/Tasks 没有座位，只能进网页版首页。真机内存档位待验证 |
+| 第三方插件的网页界面（dsh-context 的 Context 视图、better-sidebar 的右栏、meow-memory 设置页等，用户实例上在用） | 各第三方包的 slot（`sidebar.panellist`、`conversation.view`、`sidebar.right.pane.tab`……） | 🔄 | App 用 islands（把官方页的某个 slot 嵌进原生页）显示：直连主机已放开（`ui/plugins/islands/island_gate.dart:50`），其余显示「在网页版打开」。iOS 有了 Swift 的 `dsh/islands`（`ios/Runner/IslandsChannel.swift`，只实现 `device`），WKWebView 最多 2 个岛（`island_budget.dart` 的 `maxWkWebViewIslands`）；隐藏中的岛在 iOS 用 1/255 透明度保证合成（`island_view.dart` 的 `islandHiddenOpacity`）。模拟器连直连主机实测：插件市场（`plugins.bundle.config`）岛化正常，meow-memory / dsh-context 走原生表单；无 config section 的插件详情不视为岛失败，也不显示多余的网页回退入口。直连主机没有 bridge，Context / Fleet 视图、better-sidebar 的 Files/Git/Tasks 暂无岛座位；Files/Git 有原生页面时优先原生，否则进入网页版。真机内存档位待验证 |
 
 ## App 自有（官方网页版没有）
 

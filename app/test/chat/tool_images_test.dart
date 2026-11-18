@@ -100,6 +100,11 @@ class RemoteImages extends DshCarrier {
   }
 }
 
+/// The tool card reads its pictures through this key; it matches on the
+/// session and the attachment id alone.
+SessionImageRef imgKey(String id) =>
+    SessionImageRef('child-session', ImageAttachment(attachmentId: id, mediaType: 'image/png'));
+
 void main() {
   setUpAll(loadTestFonts);
 
@@ -110,7 +115,7 @@ void main() {
       scene(
         result(),
         overrides: [
-          sessionImageProvider(('child-session', 'image-0')).overrideWith((ref) async {
+          sessionImageProvider(imgKey('image-0')).overrideWith((ref) async {
             requests++;
             return png;
           }),
@@ -137,7 +142,7 @@ void main() {
         result(count: 3),
         overrides: [
           for (var i = 0; i < 3; i++)
-            sessionImageProvider(('child-session', 'image-$i')).overrideWith((ref) async => png),
+            sessionImageProvider(imgKey('image-$i')).overrideWith((ref) async => png),
         ],
       ),
     );
@@ -174,8 +179,8 @@ void main() {
       scene(
         result(count: 2),
         overrides: [
-          sessionImageProvider(('child-session', 'image-0')).overrideWith((ref) => pending.future),
-          sessionImageProvider(('child-session', 'image-1')).overrideWith((ref) async => Uint8List.fromList([1, 2, 3])),
+          sessionImageProvider(imgKey('image-0')).overrideWith((ref) => pending.future),
+          sessionImageProvider(imgKey('image-1')).overrideWith((ref) async => Uint8List.fromList([1, 2, 3])),
         ],
       ),
     );
@@ -238,9 +243,9 @@ void main() {
             brightness: brightness,
             english: english,
             overrides: [
-              sessionImageProvider(('child-session', 'image-0')).overrideWith((ref) async => portrait),
-              sessionImageProvider(('child-session', 'image-1')).overrideWith((ref) async => png),
-              sessionImageProvider(('child-session', 'image-2'))
+              sessionImageProvider(imgKey('image-0')).overrideWith((ref) async => portrait),
+              sessionImageProvider(imgKey('image-1')).overrideWith((ref) async => png),
+              sessionImageProvider(imgKey('image-2'))
                   .overrideWith((ref) async => throw StateError('missing')),
             ],
           ),

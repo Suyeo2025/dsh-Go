@@ -3423,6 +3423,11 @@ class L10nZh extends L10n {
   String get chatGenerating => '生成中';
 
   @override
+  String chatJobsRunningCount(int count) {
+    return '$count 个后台任务运行中';
+  }
+
+  @override
   String get chatGoToSettings => '去设置';
 
   @override
@@ -7093,6 +7098,36 @@ class L10nZh extends L10n {
   String get fileChatFallback => '对话';
 
   @override
+  String get folderSyncLocalPending => '对话分类暂存本机，连接后将检查此主机是否支持共享同步。';
+
+  @override
+  String get folderSyncLocal => '此主机暂不支持共享对话分类，修改仅保存在本机。';
+
+  @override
+  String get folderSyncChecking => '正在检查共享对话分类…';
+
+  @override
+  String get folderSyncShared => '对话分类通过此主机同步。';
+
+  @override
+  String get folderSyncOffline => '连接断开时，对话分类仅供查看。重新连接后可修改。';
+
+  @override
+  String get folderSyncForbidden => '当前连接无权访问共享对话分类，请以主机所有者身份连接。';
+
+  @override
+  String get folderSyncConflict => '其他设备修改了对话分类，已刷新为最新版本，请重新操作。';
+
+  @override
+  String get folderSyncIdentityChanged => '连接到了另一台主机，现显示其对话分类；未再次导入原有分类。';
+
+  @override
+  String get folderSyncFailed => '对话分类同步失败，已保留原有数据。请重试以读取主机版本。';
+
+  @override
+  String get folderSyncRetry => '重试同步';
+
+  @override
   String get fontTitle => '字体';
 
   @override
@@ -8828,6 +8863,21 @@ class L10nZh extends L10n {
 
   @override
   String get nearbyChange => '更换';
+
+  @override
+  String get directPasteLaunchLink => '粘贴启动链接';
+
+  @override
+  String get directClipboardEmpty => '剪贴板里没有内容。';
+
+  @override
+  String get directClipboardInvalid => '剪贴板里没有有效的 DSH 启动链接。';
+
+  @override
+  String get directClipboardUnavailable => '无法读取剪贴板，请手动填写网址和 token。';
+
+  @override
+  String get directHttpWarning => 'HTTP 连接未加密。仅在可信的本地网络中使用；仍可保存。';
 
   @override
   String get performanceTitle => '性能';
@@ -12542,10 +12592,48 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get polishIosSaveToFiles => '存到「文件」App';
+
+  @override
+  String get polishIosSaveToFilesHint => '存进「文件」App › DSH Go';
+
+  @override
+  String polishIosSavedToFiles(String name) {
+    return '已保存到「文件」App › DSH Go › $name';
+  }
+
+  @override
+  String get privacyIosSection => '此设备';
+
+  @override
+  String get privacyIosBackgroundMask => '切换应用时隐藏内容';
+
+  @override
+  String get privacyIosBackgroundMaskHint => '在应用切换器中遮住屏幕内容';
+
+  @override
+  String get privacyIosHideTitles => '隐藏其他会话标题';
+
+  @override
+  String get privacyIosHideTitlesHint => '会话列表中隐藏当前会话以外的标题';
+
+  @override
+  String get privacyIosAppLock => '打开应用时需要验证';
+
+  @override
+  String get privacyIosAppLockHint => '打开应用或离开一分钟后返回时验证';
+
+  @override
+  String get privacyIosAppLockUnavailable => '请先为设备设置密码，再使用应用锁';
+
+  @override
+  String get privacyIosUnlock => '解锁 DSH Go';
+
+  @override
   String get pushTitle => '推送通知';
 
   @override
-  String get pushDescription => 'App 在后台或没打开时，由你服务器上的推送服务（DSH Watch bridge）提醒你：回复完成、等你审批、等你回答。点通知会打开对应的对话。';
+  String get pushDescription => '先在服务器运行 dsh-watch-bridge 并配对；随后可接收回复、审批和问题提醒，Live Activity 也能远程更新。点通知打开对应对话。';
 
   @override
   String get pushBridgeLabel => '推送服务地址';
@@ -12563,7 +12651,7 @@ class L10nZh extends L10n {
   String get pushEnable => '开启推送';
 
   @override
-  String get pushEnableFooter => '开启时，这台手机用已登录的 DSH 会话向推送服务证明是你本人；推送服务只校验这一次，不保存它。审批不会在通知里直接放行，要打开 App 在对话里处理。';
+  String get pushEnableFooter => '这台手机用已登录的 DSH 会话证明是你本人；推送服务只校验一次，不会保存会话。解锁后，普通审批可在通知里允许或拒绝；高风险审批需打开 App 处理。';
 
   @override
   String get pushUseLink => '改用配对链接';
@@ -15575,6 +15663,84 @@ class L10nZh extends L10n {
   }
 
   @override
+  String sidebarClassificationChatCount(String value, int count) {
+    return '$value，对话分类，$count 个对话';
+  }
+
+  @override
+  String get sidebarClassifications => '对话分类';
+
+  @override
+  String get sidebarUnclassifiedChats => '未分类对话';
+
+  @override
+  String get sidebarClassificationsScoped => '此工作区内的对话分类';
+
+  @override
+  String get sidebarScopeTitle => '浏览范围';
+
+  @override
+  String sidebarWorkspaceScope(String value) {
+    return '工作区：$value';
+  }
+
+  @override
+  String sidebarScopeSemantics(String value) {
+    return '浏览范围：$value，选择范围';
+  }
+
+  @override
+  String get sidebarScopeHelp => '选择工作区：仅看其中的对话，新对话也在这里创建。已有对话和工作目录不变。';
+
+  @override
+  String get sidebarAllChatsContext => '新对话使用此主机默认工作位置';
+
+  @override
+  String get sidebarManualSortHelp => '手动排序只调整此工作区内未分类对话的顺序；分类内的对话仍按最近更新排列。';
+
+  @override
+  String get sidebarNewClassification => '新建分类';
+
+  @override
+  String get sidebarManageClassifications => '管理分类';
+
+  @override
+  String get sidebarEditClassification => '编辑分类';
+
+  @override
+  String get sidebarDeleteClassification => '删除分类';
+
+  @override
+  String get sidebarClassificationNameExists => '已有同名分类';
+
+  @override
+  String get sidebarAssignClassification => '移入分类';
+
+  @override
+  String get sidebarClassificationAction => '归类';
+
+  @override
+  String get sidebarRemoveClassification => '取消归类';
+
+  @override
+  String sidebarClassificationKey(String value) {
+    return '定位对话分类：$value';
+  }
+
+  @override
+  String sidebarClassificationDeleted(String value) {
+    return '已删除分类“$value”';
+  }
+
+  @override
+  String sidebarClassificationAssigned(String value) {
+    return '已移入分类“$value”';
+  }
+
+  @override
+  String get sidebarClassificationUnassigned => '已取消归类';
+
+  @override
   String get smIpadOutline => '侧栏大纲';
 
   @override
@@ -16690,6 +16856,15 @@ class L10nZh extends L10n {
 
   @override
   String get stateTileGlassy => '玻璃渐变';
+
+  @override
+  String get stateTileClay => '立体黏土';
+
+  @override
+  String get stateTilePaper => '纸艺';
+
+  @override
+  String get stateTilePixel => '像素';
 
   @override
   String get stateUiNative => '原生';
@@ -17889,11 +18064,28 @@ class L10nZh extends L10n {
 
   @override
   String viewEmptyWorkspace(String value) {
-    return '在「$value」中';
+    return '工作区：$value';
   }
 
   @override
   String get viewEmptySwitchWorkspace => '切换工作区';
+
+  @override
+  String viewEmptyChatFolder(String name) {
+    return '对话分类：$name';
+  }
+
+  @override
+  String get viewEmptyChatFolderNone => '对话分类：未分类';
+
+  @override
+  String get viewEmptyChatFolderTitle => '对话分类';
+
+  @override
+  String get viewEmptyChatFolderHelp => '选择侧边栏中的对话分类，不会改变工作区或移动文件。';
+
+  @override
+  String get viewEmptyChatFolderUnfiled => '未分类';
 
   @override
   String get viewScheduleTitle => '自动化任务';
@@ -18909,6 +19101,21 @@ class L10nZh extends L10n {
 
   @override
   String get searchKwWallpaper => '背景,背景图,聊天背景,自定义背景,换背景,模糊,壁纸图片';
+
+  @override
+  String get wallpaperBuiltin => '内置壁纸';
+
+  @override
+  String get wallpaperBuiltinMistSea => '晨雾';
+
+  @override
+  String get wallpaperBuiltinDeepOcean => '深海';
+
+  @override
+  String get wallpaperBuiltinLiquidGlass => '流光';
+
+  @override
+  String get wallpaperBuiltinAurora => '极光';
 
   @override
   String get webTitle => 'DSH 网页版';

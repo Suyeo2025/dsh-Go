@@ -4,6 +4,7 @@
 // suggested, the direct URL by hand next.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
@@ -35,12 +36,41 @@ class RemoteOnlySetupView extends ConsumerStatefulWidget {
 class _RemoteOnlySetupViewState extends ConsumerState<RemoteOnlySetupView> {
   _Way _way = _Way.google;
 
-  Future<void> _addDirect({bool google = false}) async {
-    final saved = await Navigator.of(context)
-        .push<DirectHostConfig>(MaterialPageRoute(builder: (_) => DirectHostFormPage(signInOnly: google)));
+  Future<void> _addDirect({bool google = false, String? initialUrl, String? initialToken}) async {
+    final saved = await Navigator.of(context).push<DirectHostConfig>(
+      MaterialPageRoute(
+        builder: (_) => DirectHostFormPage(signInOnly: google, initialUrl: initialUrl, initialToken: initialToken),
+      ),
+    );
     if (saved == null || !mounted) return;
     ref.read(activeHostProvider.notifier).select(HostRef.direct(saved.id));
     (widget.onConnected ?? widget.onOther)();
+  }
+
+  Future<void> _pasteLaunchLink() async {
+    final l10n = context.l10n;
+    try {
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+      if (!mounted) return;
+      if (text == null || text.isEmpty) {
+        _showPasteFailure(l10n.directClipboardEmpty);
+        return;
+      }
+      final input = parseDirectHostInput(url: text);
+      if (input.token == null) {
+        _showPasteFailure(l10n.directClipboardInvalid);
+        return;
+      }
+      await _addDirect(initialUrl: input.baseUri.toString(), initialToken: input.token);
+    } on DirectInputException {
+      if (mounted) _showPasteFailure(l10n.directClipboardInvalid);
+    } on PlatformException {
+      if (mounted) _showPasteFailure(l10n.directClipboardUnavailable);
+    }
+  }
+
+  void _showPasteFailure(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -83,7 +113,13 @@ class _RemoteOnlySetupViewState extends ConsumerState<RemoteOnlySetupView> {
           onTap: () => setState(() => _way = _Way.other),
         ),
         const Spacer(flex: 2),
-        const SizedBox(height: 24),
+        TextButton.icon(
+          key: const ValueKey('remote-only-paste-link'),
+          onPressed: _pasteLaunchLink,
+          icon: const Icon(AppIcons.paste, size: 18),
+          label: Text(l10n.directPasteLaunchLink),
+        ),
+        const SizedBox(height: 8),
         FilledButton(
           key: const ValueKey('remote-only-continue'),
           onPressed: switch (_way) {

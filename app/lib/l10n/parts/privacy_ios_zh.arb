@@ -1,0 +1,20 @@
+{
+  "privacyIosSection": "此设备",
+  "@privacyIosSection": { "description": "设备本地 iOS 隐私设置分组" },
+  "privacyIosBackgroundMask": "切换应用时隐藏内容",
+  "@privacyIosBackgroundMask": { "description": "在 iOS 应用切换器中显示隐私遮罩" },
+  "privacyIosBackgroundMaskHint": "在应用切换器中遮住屏幕内容",
+  "@privacyIosBackgroundMaskHint": { "description": "iOS 应用切换器隐私遮罩的说明" },
+  "privacyIosHideTitles": "隐藏其他会话标题",
+  "@privacyIosHideTitles": { "description": "隐藏当前打开会话以外的标题" },
+  "privacyIosHideTitlesHint": "会话列表中隐藏当前会话以外的标题",
+  "@privacyIosHideTitlesHint": { "description": "iOS 会话标题隐私说明" },
+  "privacyIosAppLock": "打开应用时需要验证",
+  "@privacyIosAppLock": { "description": "打开应用时要求设备验证" },
+  "privacyIosAppLockHint": "打开应用或离开一分钟后返回时验证",
+  "@privacyIosAppLockHint": { "description": "iOS 应用锁行为说明" },
+  "privacyIosAppLockUnavailable": "请先为设备设置密码，再使用应用锁",
+  "@privacyIosAppLockUnavailable": { "description": "设备验证不可用时显示" },
+  "privacyIosUnlock": "解锁 DSH Go",
+  "@privacyIosUnlock": { "description": "应用锁验证按钮文案" }
+}

@@ -16,6 +16,7 @@ import 'package:dsh_app/ui/remote/direct_host_form.dart';
 import 'package:dsh_app/ui/remote/host_switcher.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,8 +50,14 @@ void main() {
     localRuntimeProvider.overrideWith(() => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus))),
   ];
 
-  Future<void> pump(WidgetTester tester, Widget home) async {
-    usePhoneSurface(tester);
+  Future<void> pump(WidgetTester tester, Widget home, {Size size = const Size(390, 844), double scale = 1}) async {
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = size * 2;
+    tester.view.padding = const FakeViewPadding(top: 32 * 2, bottom: 24 * 2);
+    tester.view.viewPadding = const FakeViewPadding(top: 32 * 2, bottom: 24 * 2);
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(goldenApp(home: home, brightness: Brightness.light, overrides: overrides()));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 60));
@@ -170,6 +177,92 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('direct-save')));
     await tester.pump();
     expect(find.text('填写主机网址'), findsOneWidget);
+  });
+
+  testWidgets('paste opens a prefilled review form without auto-connecting', (tester) async {
+    var clipboardReads = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.getData') {
+        clipboardReads++;
+        return {'text': 'https://paste.example.com/?token=paste-token-1'};
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    debugRemoteOnlyOverride = true;
+    var connected = false;
+    await pump(
+      tester,
+      RemoteOnlySetupView(onOther: _noop, onConnected: () => connected = true),
+      size: const Size(844, 390),
+      scale: 3,
+    );
+    expect(clipboardReads, 0, reason: 'the clipboard is not read before an explicit tap');
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byType(DirectHostFormPage),
+      findsNothing,
+      reason: 'the clipboard is not followed before an explicit tap',
+    );
+
+    final paste = find.byKey(const ValueKey('remote-only-paste-link'));
+    await tester.ensureVisible(paste);
+    await tester.pump();
+    await tester.tap(paste);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    expect(clipboardReads, 1);
+    expect(find.byType(DirectHostFormPage), findsOneWidget);
+    final formScroll = find.byType(Scrollable).first;
+    final urlField = find.byKey(const ValueKey('direct-url'));
+    await tester.scrollUntilVisible(urlField, 200, scrollable: formScroll);
+    expect(tester.widget<TextField>(urlField).controller!.text, 'https://paste.example.com');
+    final tokenField = find.byKey(const ValueKey('direct-token'));
+    await tester.scrollUntilVisible(tokenField, 200, scrollable: formScroll);
+    expect(tester.widget<TextField>(tokenField).controller!.text, 'paste-token-1');
+    expect(connected, isFalse, reason: 'pasting opens review; it neither saves nor connects');
+    expect(tester.takeException(), isNull);
+    final save = find.byKey(const ValueKey('direct-save'));
+    expect(save, findsOneWidget);
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull, reason: 'the review form can be explicitly saved');
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  testWidgets('plain HTTP warns on public hosts but not local/private hosts', (tester) async {
+    debugRemoteOnlyOverride = true;
+    await pump(tester, const DirectHostFormPage());
+    final url = find.byKey(const ValueKey('direct-url'));
+    for (final host in [
+      'http://dsh.example.com',
+      'http://8.8.8.8',
+      'http://fc.example.com',
+      'http://fe80.example.com',
+      'http://localhost.example.com',
+      'http://x.local.evil',
+      'http://[2001:4860:4860::8888]',
+    ]) {
+      await tester.enterText(url, host);
+      await tester.pump();
+      expect(find.textContaining('HTTP'), findsOneWidget, reason: host);
+    }
+    for (final host in [
+      'http://localhost',
+      'http://printer.local',
+      'http://127.0.0.1',
+      'http://10.0.0.4',
+      'http://172.20.0.4',
+      'http://192.168.1.2',
+      'http://100.64.1.2',
+      'http://100.127.255.254',
+      'http://[::1]',
+      'http://[fc00::1]',
+      'http://[fd12:3456::1]',
+      'http://[fe80::1]',
+    ]) {
+      await tester.enterText(url, host);
+      await tester.pump();
+      expect(find.textContaining('HTTP'), findsNothing, reason: host);
+    }
   });
 
   testWidgets('remote-only remote page and host sheet list direct hosts, no 本机', (tester) async {

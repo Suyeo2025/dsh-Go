@@ -6,6 +6,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../pets/pet_perch.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/fluid_bits.dart';
 import '../../common/typing_indicator.dart';
@@ -204,17 +205,19 @@ class _AssistantMessageState extends State<AssistantMessage> {
             duration: AppMotion.standard,
             curve: AppMotion.std,
             child: actions
-                ? ReplyActionRow(
-                    // Copy / share carry a one-line summary of each visual
-                    // reply, never its raw JSON.
-                    text: dshUiPlainText(text),
-                    onBranch: widget.onBranch,
-                    branching: widget.branching,
-                    onShare: () => shareReply(context, widget.item),
-                    onRegenerate: widget.onRegenerate,
-                    regenerating: widget.regenerating,
-                    onMore: () => _menu(text),
-                    trailing: widget.footnote,
+                ? PetAvoid(
+                    child: ReplyActionRow(
+                      // Copy / share carry a one-line summary of each visual
+                      // reply, never its raw JSON.
+                      text: dshUiPlainText(text),
+                      onBranch: widget.onBranch,
+                      branching: widget.branching,
+                      onShare: () => shareReply(context, widget.item),
+                      onRegenerate: widget.onRegenerate,
+                      regenerating: widget.regenerating,
+                      onMore: () => _menu(text),
+                      trailing: widget.footnote,
+                    ),
                   )
                 : const SizedBox.shrink(),
           ),

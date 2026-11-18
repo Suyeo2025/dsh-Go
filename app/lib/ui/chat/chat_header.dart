@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/header_schedule_state.dart';
+import '../../state/adaptive_layout_state.dart';
 import '../agents/header_agents.dart';
 import '../common/fluid_bits.dart';
 import '../common/smooth_size.dart';
@@ -245,34 +246,7 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                   ),
                   // Mirrors the menu key; gone on the new-chat screen. On a
                   // wide window the key that unfolds 对话详情 follows it.
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SmoothSize(
-                        duration: AppMotion.of(context, AppMotion.quick),
-                        child: widget.onNewChat == null
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
-                                child: SizedBox.square(
-                                  key: const ValueKey('chat-new-chat'),
-                                  dimension: 44,
-                                  child: GlassSurface(
-                                    tier: GlassTier.chrome,
-                                    circle: true,
-                                    grouped: true,
-                                    onTap: widget.onNewChat,
-                                    child: Tooltip(
-                                      message: l10n.commonNewChat,
-                                      child: Center(child: Icon(AppIcons.newChat, size: 22, color: colors.onSurface)),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                      ),
-                      const DetailPanelKey(),
-                    ],
-                  ),
+                  _HeaderAside(newChat: widget.onNewChat, narrow: MediaQuery.sizeOf(context).width < 520),
                 ],
               ),
             ),
@@ -301,6 +275,102 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
     final statusLine = _dot + _dotGap + _statusPainter.width;
     final title = scaler.scale(15);
     return _pillPadding * 2 + math.max(title * 5, math.min(statusLine, title * 8));
+  }
+}
+
+/// Keeps the title pill ahead of secondary round shortcuts on narrow phones.
+class _HeaderAside extends ConsumerWidget {
+  const _HeaderAside({required this.newChat, required this.narrow});
+
+  final VoidCallback? newChat;
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showsDetails = AdaptiveChrome.maybeOf(context)?.showsPanelKey ?? false;
+    if (!narrow) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SmoothSize(
+            duration: AppMotion.of(context, AppMotion.quick),
+            child: newChat == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+                    child: SizedBox.square(
+                      key: const ValueKey('chat-new-chat'),
+                      dimension: 44,
+                      child: GlassSurface(
+                        tier: GlassTier.chrome,
+                        circle: true,
+                        grouped: true,
+                        onTap: newChat,
+                        child: Tooltip(
+                          message: context.l10n.commonNewChat,
+                          child: Center(
+                            child: Icon(AppIcons.newChat, size: 22, color: Theme.of(context).colorScheme.onSurface),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          const DetailPanelKey(),
+        ],
+      );
+    }
+    final actionCount = (newChat == null ? 0 : 1) + (showsDetails ? 1 : 0);
+    if (actionCount == 0) return const SizedBox.shrink();
+    if (actionCount == 1) {
+      if (newChat == null) return const DetailPanelKey();
+      return Padding(
+        padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+        child: SizedBox.square(
+          key: const ValueKey('chat-new-chat'),
+          dimension: 44,
+          child: GlassSurface(
+            tier: GlassTier.chrome,
+            circle: true,
+            grouped: true,
+            onTap: newChat,
+            child: Tooltip(
+              message: context.l10n.commonNewChat,
+              child: Center(
+                child: Icon(AppIcons.newChat, size: 22, color: Theme.of(context).colorScheme.onSurface),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+      child: SizedBox.square(
+        dimension: 44,
+        child: GlassSurface(
+          tier: GlassTier.chrome,
+          circle: true,
+          grouped: true,
+          child: PopupMenuButton<String>(
+            key: const ValueKey('chat-header-overflow'),
+            tooltip: context.l10n.commonMore,
+            padding: EdgeInsets.zero,
+            iconSize: 22,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            icon: Icon(AppIcons.more, color: Theme.of(context).colorScheme.onSurface),
+            onSelected: (action) {
+              if (action == 'new-chat') newChat?.call();
+              if (action == 'details') ref.read(layoutPrefsProvider.notifier).setPanelOpen(true);
+            },
+            itemBuilder: (context) => [
+              if (newChat != null) PopupMenuItem(value: 'new-chat', child: Text(context.l10n.commonNewChat)),
+              if (showsDetails) PopupMenuItem(value: 'details', child: Text(context.l10n.shellChatDetails)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -55,6 +55,9 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshLiveActivityChannel") {
       LiveActivityChannel.shared.attach(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshPrivacyChannel") {
+      PrivacyChannel.shared.attach(messenger: registrar.messenger())
+    }
   }
 
   // MARK: Links (dsh/links)

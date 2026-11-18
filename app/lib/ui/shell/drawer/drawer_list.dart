@@ -21,6 +21,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/session_attention_state.dart';
 import '../../../state/session_created_state.dart';
@@ -331,8 +332,8 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
     final pending = ref.watch(pendingInteractionsProvider);
     final unread = ref.watch(unreadSessionIdsProvider);
     final pinned = ref.watch(workspacesProvider.select((s) => s.pinnedSessionIds)).toSet();
-    final sort = ref.watch(drawerViewProvider.select((v) => v.sort));
-    final layout = ref.watch(drawerViewProvider.select((v) => v.layout));
+    final sort = ref.watch(effectiveDrawerSortProvider);
+    final layout = ref.watch(drawerPresentationLayoutProvider);
     final folders = ref.watch(drawerViewProvider);
     final folderOf = folders.folderOf;
     final selectedWorkspace = ref.watch(selectedWorkspaceIdProvider);
@@ -401,7 +402,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       const key = ValueKey('leading');
       add(key, (_) => KeyedSubtree(key: key, child: widget.leading!));
     }
-    if (!selecting) {
+    if (!selecting && !isRemoteOnlyPlatform) {
       const key = ValueKey('layout-switch');
       add(key, (_) => const DrawerLayoutSwitch(key: key));
     }
@@ -413,7 +414,11 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       if (!foldersLabelled) {
         foldersLabelled = true;
         const key = ValueKey('folders-label');
-        add(key, (_) => DrawerEyebrow(l10n.shellFolders, key: key));
+        final scoped = ref.watch(drawerScopeProvider)?.scoped == true;
+        final heading = isRemoteOnlyPlatform
+            ? (scoped ? l10n.sidebarClassificationsScoped : l10n.sidebarClassifications)
+            : l10n.shellFolders;
+        add(key, (_) => DrawerEyebrow(heading, key: key));
       }
       final headerKey = ValueKey('folder-${folder.id}');
       add(
@@ -686,6 +691,13 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
           case FolderBlock(:final folder, :final items):
             addFolder(folder, items);
           case WorkspaceBlock():
+            if (isRemoteOnlyPlatform && blocks.any((entry) => entry is FolderBlock)) {
+              // All workspace conversations can be classified. An empty
+              // remainder must not claim that the workspace itself is empty.
+              if (block.items.isEmpty) continue;
+              const key = ValueKey('native-unclassified-label');
+              add(key, (_) => DrawerEyebrow(l10n.sidebarUnclassifiedChats, key: key));
+            }
             addHeading();
             addGroup(block, plain);
           case LooseBlock(:final items):

@@ -300,6 +300,7 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
   Offset _stageGlobal = Offset.zero;
   List<Rect> _avoid = const [];
   bool _covered = false;
+  bool _keyboardOpen = false;
 
   /// Its foot point at the last check, in stage coordinates (a hop starts there).
   Offset? _lastFoot;
@@ -376,7 +377,13 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
 
   /// The window or its insets changed (keyboard, rotation, split screen).
   @override
-  void didChangeMetrics() => _schedulePoll();
+  void didChangeMetrics() {
+    if (mounted) {
+      final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+      if (keyboardOpen != _keyboardOpen) setState(() => _keyboardOpen = keyboardOpen);
+    }
+    _schedulePoll();
+  }
 
   @override
   void deactivate() {
@@ -626,7 +633,7 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
 
   /// Drawn and taking touches. The text scrolling behind it sends it away
   /// like a panel does (docs/design/pets.md §2.2).
-  bool get _visible => _present && !ref.read(petContentBehindProvider);
+  bool get _visible => _present && !_keyboardOpen && !ref.read(petContentBehindProvider);
 
   PetScope get _scope => _spot?.kind == PerchKind.strip ? PetScope.focus : PetScope.global;
 
@@ -894,6 +901,9 @@ class PetLayerState extends ConsumerState<PetLayer> with TickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
+    // Scaffold may consume viewInsets while resizing its body; the stage is
+    // below that boundary, so read the window's inset to hide the pet on iOS.
+    _keyboardOpen = View.of(context).viewInsets.bottom > 0;
     final pack = ref.watch(currentPetPackProvider);
     final prefs = ref.watch(petPrefsProvider);
     final pet = ref.watch(petScopedStateProvider(_scope));

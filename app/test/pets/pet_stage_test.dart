@@ -171,11 +171,12 @@ void main() {
       expect((footY(tester, deepy) - composerRect(tester).top).abs(), lessThanOrEqualTo(0.5));
     });
 
-    testWidgets('every frame while the keyboard rises, the foot stays on the edge', (tester) async {
+    testWidgets('one frame after keyboard metrics, visibility and perch update', (tester) async {
       await pumpPet(tester);
       for (var inset = 0.0; inset <= 320; inset += 40) {
         tester.view.viewInsets = FakeViewPadding(bottom: inset * tester.view.devicePixelRatio);
         await tester.pump();
+        expect(container.read(petLayerShownProvider), inset == 0, reason: 'keyboard inset $inset');
         final top = composerRect(tester).top;
         expect((footY(tester, deepy) - top).abs(), lessThanOrEqualTo(0.5), reason: 'inset $inset');
       }

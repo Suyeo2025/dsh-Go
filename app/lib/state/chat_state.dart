@@ -165,6 +165,19 @@ class PendingPrompt {
     failureSeq: seq,
   );
 
+  /// The same bubble, out of the inbox, under a fresh request id: what
+  /// [ChatController] puts back after taking it out.
+  PendingPrompt rekeyed(String requestId) => PendingPrompt(
+    requestId: requestId,
+    text: text,
+    time: time,
+    mode: mode,
+    attachments: attachments,
+    resendable: resendable,
+    sourceKind: sourceKind,
+    sourceForm: sourceForm,
+  );
+
   PendingPrompt placed(String? inboxId, InboxSlot? slot, {MessageSource? source}) => PendingPrompt(
     requestId: requestId,
     text: text,
@@ -443,6 +456,10 @@ class ChatController extends Notifier<ChatState> {
   /// the next publish unless they are back by then (「改为插话」 removes,
   /// then adds).
   final _withdrawn = <String>{};
+
+  /// Request ids [_putBack] moved a bubble away from: until the inbox reports
+  /// the old item gone, it is not shown as a second, foreign bubble.
+  final _replaced = <String>{};
 
   /// Observed inbox claims, keyed by request identity and durable sequence.
   /// A pre-step hook may consume input without writing a user/message echo.
@@ -1131,6 +1148,7 @@ class ChatController extends Notifier<ChatState> {
       // A moving prompt's mark waits: if it never comes back, it goes then.
       _withdrawn.retainAll(_moving.keys.where(_isMoving));
     }
+    if (_replaced.isNotEmpty) _replaced.retainAll(_inboxIds());
     if (_claimedAt.isNotEmpty) {
       final pendingIds = _pending.map((prompt) => prompt.requestId).toSet();
       _claimedAt.removeWhere((requestId, _) => !pendingIds.contains(requestId));
@@ -1185,7 +1203,7 @@ class ChatController extends Notifier<ChatState> {
         else
           p,
       for (final q in inbox)
-        if (!ours.contains(q.requestId))
+        if (!ours.contains(q.requestId) && !_replaced.contains(q.requestId))
           PendingPrompt(
             requestId: q.requestId ?? q.id,
             text: q.text,
@@ -1589,51 +1607,71 @@ class ChatController extends Notifier<ChatState> {
     }
   }
 
-  /// Sends [prompts] again, in order, after [_takeOut]: each under its own
-  /// request id (DSH dedups those against the inbox and the log only, so the
-  /// echo still lands on its bubble), files staged anew (taking a prompt out
-  /// retired their receipts), an interjection as one again. The first to
-  /// arrive after a stop starts the next turn. Resolves to the ones that did
-  /// not make it back; their bubbles go and the banner says why.
+  /// Sends [prompts] again, in order, after [_takeOut]: each under a fresh
+  /// request id, its bubble re-keyed to it so the echo lands there. DSH
+  /// remembers every request id that ever entered the inbox, taken-out ones
+  /// included, and answers a repeat as accepted without queueing it again:
+  /// under the old id the prompt would be lost and its bubble left waiting.
+  /// Files are staged anew (taking a prompt out retired their receipts), an
+  /// interjection goes as one again. The first to arrive after a stop starts
+  /// the next turn. Resolves to the ones that did not make it back; their
+  /// bubbles go and the banner says why.
   Future<List<PendingPrompt>> _putBack(_ChatOperation operation, List<PendingPrompt> prompts) async {
     final lost = <PendingPrompt>[];
+    final gone = <String>{};
     Object? failure;
     for (final prompt in prompts) {
       if (!_currentOperation(operation)) return const [];
+      final requestId = _rekey(operation, prompt.requestId);
       try {
         await _deliver(
           operation,
           prompt.text,
           prompt.attachments,
           await _stageFiles(operation, prompt.attachments),
-          requestId: prompt.requestId,
+          requestId: requestId,
           mode: prompt.slot == InboxSlot.nextStep ? PromptMode.steer : PromptMode.queue,
         );
         if (!_currentOperation(operation)) return const [];
         // Back in the inbox: taking it out does not withdraw it.
-        _withdrawn.remove(prompt.requestId);
+        _withdrawn.remove(requestId);
       } catch (e) {
         if (!_currentOperation(operation)) return const [];
         // Its echo already came: it got there.
-        if (!_pending.any((p) => p.requestId == prompt.requestId)) continue;
+        if (!_pending.any((p) => p.requestId == requestId)) continue;
         lost.add(prompt);
+        gone.add(requestId);
         failure = e;
         if (_outcomeUnknown(e)) {
-          _unsettled = (content: _contentKey(prompt.text, prompt.attachments), requestId: prompt.requestId);
+          _unsettled = (content: _contentKey(prompt.text, prompt.attachments), requestId: requestId);
         }
       } finally {
-        if (_currentOperation(operation)) _finishMoving(operation, prompt.requestId);
+        if (_currentOperation(operation)) _finishMoving(operation, requestId);
       }
     }
     // Never return a retired Host's content into the replacement composer.
     if (!_currentOperation(operation)) return const [];
     if (failure != null) {
-      final gone = {for (final p in lost) p.requestId};
       _pending = List.unmodifiable(_pending.where((p) => !gone.contains(p.requestId)));
       state = state.copyWith(error: _sendFailure(failure));
     }
     _publish();
     return lost;
+  }
+
+  /// Moves the bubble of [requestId], taken out by [operation], to a fresh
+  /// request id for [_putBack]; the old one's marks go with it.
+  String _rekey(_ChatOperation operation, String requestId) {
+    final fresh = _requestId();
+    _pending = List.unmodifiable([for (final p in _pending) p.requestId == requestId ? p.rekeyed(fresh) : p]);
+    if (identical(_moving[requestId], operation)) {
+      _moving.remove(requestId);
+      _moving[fresh] = operation;
+    }
+    _withdrawn.remove(requestId);
+    _claimedAt.remove(requestId);
+    if (_inboxIds().contains(requestId)) _replaced.add(requestId);
+    return fresh;
   }
 
   /// Moves a queued prompt into the running turn (`session/updateQueue` steer).

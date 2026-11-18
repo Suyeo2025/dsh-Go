@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
+import '../../../state/session_folder_sync.dart';
 import '../../common/app_sheet.dart';
 import '../../common/list_page_row.dart';
 import '../../common/segmented_pill.dart';
@@ -17,6 +19,48 @@ import '../../theme/theme.dart';
 import 'folder_mark.dart';
 
 const _groupMargin = EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12);
+
+String folderSyncErrorText(String? code) => switch (code) {
+  'session-folders/conflict' => appL10n.folderSyncConflict,
+  'session-folders/forbidden' || 'gateway/forbidden' || 'remote-access/denied' => appL10n.folderSyncForbidden,
+  'identity-changed' => appL10n.folderSyncIdentityChanged,
+  'offline' => appL10n.folderSyncOffline,
+  _ => appL10n.folderSyncFailed,
+};
+
+/// Uses the existing sheet's typography and insets, not a new visual system.
+class FolderSyncStatus extends ConsumerWidget {
+  const FolderSyncStatus({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(drawerViewProvider);
+    final l10n = context.l10n;
+    final text = view.folderSyncError != null
+        ? folderSyncErrorText(view.folderSyncError)
+        : switch (view.folderSyncMode) {
+            FolderSyncMode.localUnchecked => l10n.folderSyncLocalPending,
+            FolderSyncMode.local => l10n.folderSyncLocal,
+            FolderSyncMode.shared => l10n.folderSyncShared,
+            FolderSyncMode.checking => l10n.folderSyncChecking,
+            FolderSyncMode.forbidden => l10n.folderSyncForbidden,
+            _ => l10n.folderSyncOffline,
+          };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset + 8, 0, SheetTitleBar.inset + 8, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(liveRegion: true, child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
+          if (view.folderSyncError != null)
+            TextButton(
+              onPressed: () => ref.read(drawerViewProvider.notifier).retryFolderSync(),
+              child: Text(l10n.folderSyncRetry),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 // ── 对话列表 ─────────────────────────────────────────────────────────────────
 
@@ -32,7 +76,8 @@ class DrawerViewSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final sort = ref.watch(drawerViewProvider.select((v) => v.sort));
+    final sort = ref.watch(effectiveDrawerSortProvider);
+    final canManual = ref.watch(canManuallySortDrawerProvider);
     final hasFolders = ref.watch(drawerViewProvider.select((v) => v.folders.isNotEmpty));
     return SafeArea(
       top: false,
@@ -45,6 +90,7 @@ class DrawerViewSheet extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SheetTitleBar(l10n.shellChatList),
+              const FolderSyncStatus(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset + 8, 0, SheetTitleBar.inset, 8),
                 child: Semantics(header: true, child: Text(l10n.shellSort, style: groupTitleStyle(context))),
@@ -55,7 +101,7 @@ class DrawerViewSheet extends ConsumerWidget {
                 child: SegmentedPill<DrawerSort>(
                   segments: [
                     PillSegment(DrawerSort.activity, l10n.smUiSortUpdated),
-                    PillSegment(DrawerSort.manual, l10n.smUiSortManual),
+                    if (canManual) PillSegment(DrawerSort.manual, l10n.smUiSortManual),
                     PillSegment(DrawerSort.created, l10n.shellCreatedTime),
                   ],
                   selected: sort,
@@ -65,30 +111,37 @@ class DrawerViewSheet extends ConsumerWidget {
                       .setSort(value, seed: value == DrawerSort.manual ? drawerGroupOrders(ref.read) : const {}),
                 ),
               ),
+              if (isRemoteOnlyPlatform && canManual && sort == DrawerSort.manual)
+                Padding(
+                  padding: _groupMargin.copyWith(left: SheetTitleBar.inset + 8, right: SheetTitleBar.inset + 8),
+                  child: Text(l10n.sidebarManualSortHelp, style: Theme.of(context).textTheme.bodyMedium),
+                ),
               SheetGroup(
                 margin: _groupMargin,
                 children: [
-                  // A folder: this phone's own grouping.
+                  // A classification, independent of directory workspaces.
                   ListPageRow(
                     icon: AppIcons.newFolder,
-                    title: l10n.shellNewFolder,
+                    title: isRemoteOnlyPlatform ? l10n.sidebarNewClassification : l10n.shellNewFolder,
                     chevron: false,
-                    onTap: () => Navigator.of(context).pop(DrawerViewAction.newFolder),
+                    onTap: ref.watch(drawerViewProvider).foldersWritable
+                        ? () => Navigator.of(context).pop(DrawerViewAction.newFolder)
+                        : null,
                   ),
                   if (hasFolders)
                     ListPageRow(
                       icon: AppIcons.manageFolders,
-                      title: l10n.shellManageFolders,
+                      title: isRemoteOnlyPlatform ? l10n.sidebarManageClassifications : l10n.shellManageFolders,
                       onTap: () => Navigator.of(context).pop(DrawerViewAction.manageFolders),
                     ),
-                  // A workspace: a directory on the Host, as on DSH Web (the
-                  // switcher's same flow).
-                  ListPageRow(
-                    icon: AppIcons.add,
-                    title: l10n.remoteWorkspaceAdd,
-                    chevron: false,
-                    onTap: () => Navigator.of(context).pop(DrawerViewAction.addWorkspace),
-                  ),
+                  // iOS workspace registration lives only in the scope sheet.
+                  if (!isRemoteOnlyPlatform)
+                    ListPageRow(
+                      icon: AppIcons.add,
+                      title: l10n.remoteWorkspaceAdd,
+                      chevron: false,
+                      onTap: () => Navigator.of(context).pop(DrawerViewAction.addWorkspace),
+                    ),
                   ListPageRow(
                     icon: AppIcons.archive,
                     title: l10n.shellArchived,
@@ -122,18 +175,20 @@ Future<FolderDraft?> showFolderEditor(
   BuildContext context, {
   DrawerFolder? initial,
   Iterable<String> takenNames = const [],
+  Future<void> Function(FolderDraft)? onSave,
 }) => showAppSheet<FolderDraft>(
   context,
   dismissal: SheetDismissal.button,
   isScrollControlled: true,
-  builder: (_) => FolderEditorSheet(initial: initial, takenNames: takenNames.toSet()),
+  builder: (_) => FolderEditorSheet(initial: initial, takenNames: takenNames.toSet(), onSave: onSave),
 );
 
 class FolderEditorSheet extends StatefulWidget {
-  const FolderEditorSheet({super.key, this.initial, this.takenNames = const {}});
+  const FolderEditorSheet({super.key, this.initial, this.takenNames = const {}, this.onSave});
 
   final DrawerFolder? initial;
   final Set<String> takenNames;
+  final Future<void> Function(FolderDraft)? onSave;
 
   @override
   State<FolderEditorSheet> createState() => _FolderEditorSheetState();
@@ -144,6 +199,7 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
   late int? _tint = widget.initial?.tint;
   late String? _emoji = widget.initial?.emoji;
   String? _problem;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -151,14 +207,30 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || _saving) return;
     if (name != widget.initial?.name && widget.takenNames.contains(name)) {
-      setState(() => _problem = context.l10n.shellFolderNameExists);
+      setState(
+        () => _problem = isRemoteOnlyPlatform
+            ? context.l10n.sidebarClassificationNameExists
+            : context.l10n.shellFolderNameExists,
+      );
       return;
     }
-    Navigator.of(context).pop<FolderDraft>((name: name, tint: _emoji == null ? _tint : null, emoji: _emoji));
+    final draft = (name: name, tint: _tint, emoji: _emoji);
+    setState(() {
+      _saving = true;
+      _problem = null;
+    });
+    try {
+      await widget.onSave?.call(draft);
+      if (mounted) Navigator.of(context).pop<FolderDraft>(draft);
+    } on FolderSyncFailure catch (error) {
+      if (mounted) setState(() => _problem = folderSyncErrorText(error.code));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -174,7 +246,15 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetTitleBar(editing ? l10n.shellEditFolder : l10n.shellNewFolder),
+            SheetTitleBar(
+              isRemoteOnlyPlatform
+                  ? editing
+                        ? l10n.sidebarEditClassification
+                        : l10n.sidebarNewClassification
+                  : editing
+                  ? l10n.shellEditFolder
+                  : l10n.shellNewFolder,
+            ),
             SheetGroup(
               margin: _groupMargin,
               children: [
@@ -182,6 +262,7 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
                     controller: _name,
+                    enabled: !_saving,
                     autofocus: !editing,
                     maxLength: DrawerViewController.maxName,
                     textInputAction: TextInputAction.done,
@@ -190,6 +271,7 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
                       hintText: l10n.commonName,
                       counterText: '',
                       errorText: _problem,
+                      errorMaxLines: 4,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -257,7 +339,7 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
               child: ListenableBuilder(
                 listenable: _name,
                 builder: (context, _) => FilledButton(
-                  onPressed: _name.text.trim().isEmpty ? null : _submit,
+                  onPressed: _saving || _name.text.trim().isEmpty ? null : _submit,
                   child: Text(editing ? l10n.commonSave : l10n.commonCreate),
                 ),
               ),
@@ -360,6 +442,8 @@ Future<FolderPick?> showMoveToFolderSheet(
   String? currentFolder,
   bool anyFiled = false,
   String? title,
+  String? description,
+  String? unfiledLabel,
   bool allowCreate = true,
 }) => showAppSheet<FolderPick>(
   context,
@@ -375,7 +459,19 @@ Future<FolderPick?> showMoveToFolderSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SheetTitleBar(title ?? context.l10n.shellMoveToFolder),
+              SheetTitleBar(
+                title ??
+                    (isRemoteOnlyPlatform ? context.l10n.sidebarAssignClassification : context.l10n.shellMoveToFolder),
+              ),
+              if (description != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 16),
+                  child: Text(
+                    description,
+                    style: Theme.of(sheet).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              const FolderSyncStatus(),
               if (folders.isNotEmpty)
                 SheetGroup(
                   margin: _groupMargin,
@@ -392,21 +488,30 @@ Future<FolderPick?> showMoveToFolderSheet(
                       ),
                   ],
                 ),
-              if (allowCreate || anyFiled)
+              if (allowCreate || anyFiled || unfiledLabel != null)
                 SheetGroup(
                   margin: _groupMargin,
                   children: [
                     if (allowCreate)
                       ListPageRow(
                         icon: AppIcons.newFolder,
-                        title: context.l10n.shellNewFolder,
+                        title: isRemoteOnlyPlatform
+                            ? context.l10n.sidebarNewClassification
+                            : context.l10n.shellNewFolder,
                         chevron: false,
                         onTap: () => Navigator.of(sheet).pop(const PickNewFolder()),
                       ),
-                    if (anyFiled)
+                    if (anyFiled || unfiledLabel != null)
                       ListPageRow(
                         icon: AppIcons.noFolder,
-                        title: context.l10n.shellMoveOutOfFolder,
+                        title:
+                            unfiledLabel ??
+                            (isRemoteOnlyPlatform
+                                ? context.l10n.sidebarRemoveClassification
+                                : context.l10n.shellMoveOutOfFolder),
+                        trailing: unfiledLabel != null && currentFolder == null
+                            ? Icon(AppIcons.selected, size: 20, color: scheme.primary)
+                            : null,
                         chevron: false,
                         onTap: () => Navigator.of(sheet).pop(const PickNoFolder()),
                       ),
@@ -451,7 +556,7 @@ Future<FolderAction?> showFolderActionSheet(BuildContext context, DrawerFolder f
             ),
             ListPageRow(
               icon: AppIcons.delete,
-              title: context.l10n.shellDeleteFolder,
+              title: isRemoteOnlyPlatform ? context.l10n.sidebarDeleteClassification : context.l10n.shellDeleteFolder,
               danger: true,
               chevron: false,
               onTap: () => Navigator.of(sheet).pop(FolderAction.delete),
@@ -486,13 +591,14 @@ class ManageFoldersSheet extends ConsumerWidget {
       leading: FolderMarkGlyph.of(f),
       title: f.name,
       trailing: ReorderableDragStartListener(
+        enabled: ref.watch(drawerViewProvider).foldersWritable,
         index: index,
         child: Semantics(
           label: l10n.shellDragToReorder,
           child: SizedBox.square(dimension: 32, child: Icon(AppIcons.dragHandle, size: 20, color: colors.textTertiary)),
         ),
       ),
-      onTap: () => onEdit(f),
+      onTap: ref.watch(drawerViewProvider).foldersWritable ? () => onEdit(f) : null,
     );
     return SafeArea(
       top: false,
@@ -502,7 +608,8 @@ class ManageFoldersSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetTitleBar(l10n.shellManageFolders),
+            SheetTitleBar(isRemoteOnlyPlatform ? l10n.sidebarManageClassifications : l10n.shellManageFolders),
+            const FolderSyncStatus(),
             Flexible(
               child: Padding(
                 padding: _groupMargin,
@@ -531,7 +638,16 @@ class ManageFoldersSheet extends ConsumerWidget {
                         ),
                         child: child,
                       ),
-                      onReorderItem: (from, to) => ref.read(drawerViewProvider.notifier).reorderFolders(from, to),
+                      onReorderItem: (from, to) async {
+                        try {
+                          await ref.read(drawerViewProvider.notifier).reorderFolders(from, to);
+                        } on FolderSyncFailure catch (error) {
+                          if (context.mounted && error.code != 'retired') {
+                            ScaffoldMessenger.maybeOf(context)
+                                ?.showSnackBar(SnackBar(content: Text(folderSyncErrorText(error.code))));
+                          }
+                        }
+                      },
                       itemBuilder: (context, i) => row(folders[i], i),
                     ),
                   ),

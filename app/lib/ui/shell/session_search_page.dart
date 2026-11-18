@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/connection_state.dart';
+import '../../platform/platform_caps.dart';
 import '../../state/hosts_state.dart';
+import '../../state/privacy_state.dart';
 import '../../state/session_search.dart';
 import '../../state/sessions_state.dart';
 import '../common/app_sheet.dart';
@@ -363,12 +365,14 @@ class _SearchBody extends ConsumerWidget {
     }
 
     final current = ref.watch(currentSessionProvider);
+    final hideTitles = isRemoteOnlyPlatform && ref.watch(privacyProvider.select((p) => p.hideSessionTitles));
     final clock = now ?? DateTime.now();
     Widget tile(SessionSearchResult r) => SearchResultTile(
       result: r,
       terms: results.terms,
       showFolder: results.showFolders,
       current: r.session.sessionId == current,
+      hideTitle: hideTitles && r.session.sessionId != current,
       now: clock,
       onTap: () => r.archived ? _openArchived(context, ref, r.session) : onPick(r.session.sessionId),
     );
@@ -412,7 +416,12 @@ class _SearchBody extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SheetHeader(sessionTitle(session)),
+              SheetHeader(
+                privacyMaskedTitle(
+                  isRemoteOnlyPlatform && ref.read(privacyProvider).hideSessionTitles,
+                  sessionTitle(session),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(kSheetGutter, 0, kSheetGutter, 8),
                 child: Text(
@@ -459,6 +468,7 @@ class SearchResultTile extends StatelessWidget {
     required this.terms,
     required this.showFolder,
     required this.current,
+    this.hideTitle = false,
     required this.now,
     required this.onTap,
   });
@@ -467,6 +477,7 @@ class SearchResultTile extends StatelessWidget {
   final List<String> terms;
   final bool showFolder;
   final bool current;
+  final bool hideTitle;
   final DateTime now;
   final VoidCallback onTap;
 
@@ -479,6 +490,7 @@ class SearchResultTile extends StatelessWidget {
     final shape = Squircle.border(AppShape.md);
     final session = result.session;
     final title = sessionTitle(session);
+    final displayTitle = privacyMaskedTitle(hideTitle, title);
     final folder = showFolder ? folderLabel(session.cwd) : null;
     final snippet = result.snippet;
     final excerpt = snippet == null || snippet.isEmpty ? null : excerptAround(snippet, matchRanges(snippet, terms));
@@ -489,7 +501,7 @@ class SearchResultTile extends StatelessWidget {
       button: true,
       selected: current,
       label: [
-        title,
+        displayTitle,
         if (session.running) l10n.shellCurrentlyRunning,
         if (result.archived) l10n.shellArchived,
         date,
@@ -515,8 +527,8 @@ class SearchResultTile extends StatelessWidget {
                   children: [
                     Expanded(
                       child: HighlightedText(
-                        title,
-                        ranges: session.title == null ? const [] : matchRanges(title, terms),
+                        displayTitle,
+                        ranges: hideTitle || session.title == null ? const [] : matchRanges(title, terms),
                         maxLines: 1,
                         style: theme.textTheme.bodyLarge!.copyWith(
                           fontSize: 15,

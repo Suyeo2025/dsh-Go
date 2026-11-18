@@ -71,16 +71,23 @@ void main() {
           view: const DrawerView(loaded: true, layout: DrawerLayout.tree, folders: _folders),
         );
         expect(find.byType(DrawerFolderHeader), findsOneWidget);
-        expect(find.text('文件夹'), findsOneWidget);
-        expect(_y(tester, find.byType(DrawerFolderHeader)), lessThan(_y(tester, find.text('W-w1'))));
+        expect(find.text(ios ? '对话分类' : '文件夹'), findsOneWidget);
+        if (ios) {
+          expect(find.byType(WorkspaceHeader), findsNothing);
+          expect(find.text('按工作区'), findsNothing);
+          expect(_y(tester, smTitle('s1')), lessThan(_y(tester, find.byType(DrawerFolderHeader))));
+        } else {
+          expect(_y(tester, find.byType(DrawerFolderHeader)), lessThan(_y(tester, find.text('W-w1'))));
+        }
         for (final id in ['s1', 's2', 's3', 's4']) {
           expect(_count(id), 1, reason: '$id shows once');
         }
-        // s2, s3 under the folder (above the group); s1, s4 in w1.
-        expect(_y(tester, smTitle('s3')), lessThan(_y(tester, find.text('W-w1'))));
-        expect(_y(tester, smTitle('s1')), greaterThan(_y(tester, find.text('W-w1'))));
-        // The group counts its own rows.
-        expect(find.descendant(of: find.byType(WorkspaceHeader), matching: find.text('2')), findsOneWidget);
+        if (!ios) {
+          // Android still has its existing workspace-group presentation.
+          expect(_y(tester, smTitle('s3')), lessThan(_y(tester, find.text('W-w1'))));
+          expect(_y(tester, smTitle('s1')), greaterThan(_y(tester, find.text('W-w1'))));
+          expect(find.descendant(of: find.byType(WorkspaceHeader), matching: find.text('2')), findsOneWidget);
+        }
         // Swipe keys: 置顶 / 文件夹 / 归档.
         final swipe = tester.widget<SwipeActions>(
           find.ancestor(of: smTitle('s4'), matching: find.byType(SwipeActions)),
@@ -106,7 +113,8 @@ void main() {
       );
       expect(find.widgetWithText(DrawerFolderHeader, '学习'), findsOneWidget);
       expect(_count('s4'), 0, reason: 'folded in 单列表');
-      await tester.tap(find.text('按工作区'));
+      expect(find.text('按工作区'), findsNothing);
+      await tester.runAsync(() => container.read(drawerViewProvider.notifier).setLayout(DrawerLayout.tree));
       await _settle(tester);
       expect(container.read(drawerViewProvider).layout, DrawerLayout.tree);
       expect(find.widgetWithText(DrawerFolderHeader, '学习'), findsOneWidget);
@@ -118,7 +126,7 @@ void main() {
       final headers = [
         for (final e in find.byType(DrawerFolderHeader).evaluate()) (e.widget as DrawerFolderHeader).folder.name,
       ];
-      await tester.tap(find.text('单列表'));
+      await tester.runAsync(() => container.read(drawerViewProvider.notifier).setLayout(DrawerLayout.time));
       await _settle(tester);
       expect([
         for (final e in find.byType(DrawerFolderHeader).evaluate()) (e.widget as DrawerFolderHeader).folder.name,
@@ -126,7 +134,9 @@ void main() {
       expect(_count('s4'), 1, reason: 'opened in 按工作区, open here too');
     });
 
-    testWidgets('iOS: the ⋯ sheet has 新建文件夹 and 添加工作区, and the three sorts', (tester) async {
+    testWidgets('iOS: list options keep categories and only effective sorts, workspace editing stays in scope', (
+      tester,
+    ) async {
       debugRemoteOnlyOverride = true;
       addTearDown(() => debugRemoteOnlyOverride = null);
       SharedPreferences.setMockInitialValues(storedView(const DrawerView(loaded: true, folders: _folders)));
@@ -137,10 +147,12 @@ void main() {
         ),
       );
       await tester.pump();
-      for (final t in ['新建文件夹', '管理文件夹', '添加工作区', '最近更新', '手动排序', '创建时间']) {
+      for (final t in ['新建分类', '管理分类', '最近更新', '创建时间']) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
-      expect(find.text('按工作区'), findsNothing, reason: 'the layout is switched at the top of the list');
+      expect(find.text('添加工作区'), findsNothing, reason: 'workspace management belongs to the scope picker');
+      expect(find.text('手动排序'), findsNothing, reason: 'all-workspace browsing has no meaningful drag scope');
+      expect(find.text('按工作区'), findsNothing, reason: 'native browsing no longer exposes competing layouts');
     });
   });
 

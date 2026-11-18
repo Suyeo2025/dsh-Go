@@ -15,7 +15,7 @@ import 'package:gpt_markdown/custom_widgets/svg_image.dart' show isSvgUrl, memor
 
 import '../../l10n/l10n.dart';
 import '../../state/artifact_files.dart' show artifactFilesProvider;
-import '../../state/attachments.dart' show sessionImageProvider;
+import '../../state/attachments.dart' show SessionImageRef, sessionImageProvider;
 import '../../state/chat_state.dart' show chatProvider;
 import '../../state/sessions_state.dart' show currentSessionProvider, sessionsProvider;
 import '../chat/render/markdown_image.dart';
@@ -277,10 +277,10 @@ class _ShareImageCellState extends ConsumerState<_ShareImageCell> {
     switch (widget.image) {
       case ShareProvidedImage(:final provider):
         _decode(provider);
-      case ShareAttachmentImage(:final attachmentId):
+      case ShareAttachmentImage(:final attachment):
         final sessionId = _sessionId;
         if (sessionId == null) return _fail();
-        _subscription = ref.listenManual(sessionImageProvider((sessionId, attachmentId)), (_, next) {
+        _subscription = ref.listenManual(sessionImageProvider(SessionImageRef(sessionId, attachment)), (_, next) {
           switch (next) {
             case AsyncData(:final value):
               _decode(MemoryImage(value));

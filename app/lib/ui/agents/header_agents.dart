@@ -5,8 +5,9 @@
 // Each piece reads the current conversation itself, so the header only places
 // them: [HeaderLeadSlot] swaps the drawer key for a breadcrumb back to the
 // parent in a subagent conversation, [HeaderTitleText] names a child by its
-// task, and [HeaderTrailingSlot] adds the agents capsule before the model chip
-// (a child has no model chip: its model belongs to its parent's routing).
+// task, and [HeaderTrailingSlot] adds the agents capsule (then the background
+// jobs capsule) before the model chip (a child has no model chip: its model
+// belongs to its parent's routing).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agents_state.dart';
 import '../../state/sessions_state.dart';
+import '../chat/header_jobs.dart';
 import '../common/fluid_bits.dart';
 import '../common/status_dot.dart';
 import '../theme/app_icons.dart';
@@ -62,7 +64,8 @@ class HeaderTitleText extends ConsumerWidget {
   }
 }
 
-/// The right side: the agents capsule (when there is one), then [trailing]
+/// The right side: the agents capsule (when there is one), the background
+/// jobs capsule (while any of this conversation's jobs runs), then [trailing]
 /// (the model chip) except in a subagent conversation.
 class HeaderTrailingSlot extends ConsumerWidget {
   const HeaderTrailingSlot({super.key, required this.trailing});
@@ -82,6 +85,8 @@ class HeaderTrailingSlot extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (showsKey) ...[const SizedBox(width: gap), key!],
+        // Its own leading gap: it takes no room while no job runs.
+        if (current != null) HeaderJobsKey(sessionId: current.$1),
         if (!(agents?.isChild ?? false)) ...[const SizedBox(width: gap), trailing],
       ],
     );

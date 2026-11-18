@@ -8,7 +8,7 @@ import '../../../state/sessions_state.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../artifact_preview.dart' show ImageViewerPage;
-import '../render/markdown_image.dart' show MarkdownImageScope;
+import '../render/markdown_image.dart' show MarkdownImageScope, imageErrorText;
 import '../tool_view.dart';
 
 /// Tool results use the same session scope as replies, including subagent chats.
@@ -21,18 +21,21 @@ class ToolImages extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionId = MarkdownImageScope.maybeOf(context)?.sessionId ?? ref.watch(currentSessionProvider);
-    final sources = <({String name, ImageProvider? image})>[];
+    final sources = <({String name, ImageProvider? image, Object? error})>[];
     for (final attachment in view.images) {
       ImageProvider? image;
+      Object? error;
       if (sessionId != null && attachment.attachmentId.isNotEmpty && (attachment.bytes ?? 0) <= maxThumbnailBytes) {
-        final bytes = ref.watch(sessionImageProvider((sessionId, attachment.attachmentId))).value;
+        final read = ref.watch(sessionImageProvider(SessionImageRef(sessionId, attachment)));
+        error = read.error;
+        final bytes = read.value;
         if (bytes != null && bytes.length <= maxThumbnailBytes) image = MemoryImage(bytes);
       }
-      sources.add((name: attachment.name ?? context.l10n.chatFile, image: image));
+      sources.add((name: attachment.name ?? context.l10n.chatFile, image: image, error: error));
     }
     if (view.imagePath case final path?) {
       final image = sessionId == null ? null : ref.watch(artifactThumbnailProvider((sessionId, path))).value;
-      sources.add((name: path.split('/').last, image: image));
+      sources.add((name: path.split('/').last, image: image, error: null));
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -46,7 +49,7 @@ class ToolImages extends ConsumerWidget {
               SizedBox(
                 width: cellWidth,
                 height: 144,
-                child: _Thumbnail(name: source.name, image: source.image),
+                child: _Thumbnail(name: source.name, image: source.image, error: source.error),
               ),
           ],
         );
@@ -56,15 +59,40 @@ class ToolImages extends ConsumerWidget {
 }
 
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.name, required this.image});
+  const _Thumbnail({required this.name, required this.image, this.error});
 
   final String name;
   final ImageProvider? image;
 
+  /// Why the picture is missing; null while it is merely still being read.
+  /// A failed read says so instead of sitting in the loading box forever.
+  final Object? error;
+
   @override
   Widget build(BuildContext context) {
     final dsh = DshColors.of(context);
-    Widget placeholder() => Center(child: Icon(AppIcons.image, size: 24, color: dsh.textTertiary));
+    final failure = error;
+    Widget placeholder() => Center(
+      child: failure == null
+          ? Icon(AppIcons.image, size: 24, color: dsh.textTertiary)
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.imageBroken, size: 22, color: dsh.textTertiary),
+                  const SizedBox(height: 6),
+                  Text(
+                    imageErrorText(failure),
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: dsh.textTertiary, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+    );
     final provider = image;
     return Semantics(
       image: true,

@@ -49,11 +49,11 @@ if [[ -n ${SMOKE_DEFINES:-} ]]; then
 fi
 if (( IPAD )); then
   OUT=$DG_LOGS/sim-smoke-ipad
-  DEV_NAME=dsh-go-smoke-ipad
+  DEV_NAME=dsh-go-smoke-ipad${DG_SIM_SUFFIX:-}
   DEV_TYPE=com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB
 else
   OUT=$DG_LOGS/sim-smoke
-  DEV_NAME=dsh-go-smoke
+  DEV_NAME=dsh-go-smoke${DG_SIM_SUFFIX:-}
   DEV_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
 fi
 TEST=integration_test/ios_smoke_test.dart
@@ -88,6 +88,9 @@ xcrun simctl bootstatus $UDID -b >/dev/null
 xcrun simctl uninstall $UDID $DG_BUNDLE_ID 2>/dev/null
 xcrun simctl keychain $UDID reset
 xcrun simctl ui $UDID appearance $( (( DARK )) && echo dark || echo light )
+if [[ -n ${SIM_CONTENT_SIZE:-} ]]; then
+  xcrun simctl ui $UDID content_size "$SIM_CONTENT_SIZE"
+fi
 
 # The token never reaches run.log: every line passes through this filter.
 TOK=""

@@ -626,6 +626,8 @@ const style = (el) => ({
 });
 const context = vm.createContext({
   window,
+  innerWidth: window.innerWidth,
+  innerHeight: window.innerHeight,
   document,
   localStorage,
   sessionStorage,

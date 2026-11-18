@@ -5,6 +5,8 @@
 // `flutter test --update-goldens test/chat/empty_actions_test.dart`.
 
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
@@ -23,7 +25,18 @@ import 'support/harness.dart';
 
 const _workspace = Workspace(workspaceId: 'w1', path: '/root/workspace/dsh-app', title: 'dsh-app', sessionIds: []);
 
-const _workspaceLabel = '在「dsh-app」中';
+const _workspaceLabel = '工作区：dsh-app';
+
+class _ChatFolders extends DrawerViewController {
+  @override
+  DrawerView build() => const DrawerView(
+    loaded: true,
+    folders: [
+      DrawerFolder(id: 'work', name: '工作'),
+      DrawerFolder(id: 'long', name: '一个用于验证窄屏和大号字体显示的会话分类'),
+    ],
+  );
+}
 
 /// The new-chat screen: connected in a workspace, or with a failed engine
 /// connection.
@@ -33,6 +46,8 @@ Future<void> _pumpChat(
   Brightness brightness = Brightness.light,
   Size? size,
   double textScale = 1,
+  bool withFolders = false,
+  Workspace workspace = _workspace,
 }) async {
   usePhoneView(tester);
   if (size != null) tester.view.physicalSize = size * 2;
@@ -44,7 +59,8 @@ Future<void> _pumpChat(
           activeConnectionProvider.overrideWithValue(AsyncError<HostConnection?>(StateError('raw'), StackTrace.empty)),
           ...harness.overrides.skip(1),
         ]
-      : [...harness.overrides, selectedWorkspaceProvider.overrideWithValue(_workspace)];
+      : [...harness.overrides, selectedWorkspaceProvider.overrideWithValue(workspace)];
+  if (withFolders) overrides.add(drawerViewProvider.overrideWith(_ChatFolders.new));
   await tester.pumpWidget(testApp(const ChatScreen(), brightness: brightness, overrides: overrides));
   await pumpFrames(tester, 8);
 }
@@ -162,7 +178,7 @@ void main() {
             onReconnect: failed ? () {} : null,
           ),
         );
-        final label = failed ? '重新连接' : '在「项目」中';
+        final label = failed ? '重新连接' : '工作区：项目';
         final subtitle = tester.getRect(find.text(failed ? '没能连上引擎' : '今天想做点什么？'));
         final pill = _rect(tester, label);
         return (pill, pill.top - subtitle.bottom);
@@ -239,18 +255,82 @@ void main() {
         tester,
         ChatEmptyState(connected: true, onSuggestion: (_) {}, workspace: '项目', onWorkspace: () => opened++),
       );
-      final semantics = tester.getSemantics(_pill('在「项目」中'));
-      expect(semantics.label, '在「项目」中');
+      final semantics = tester.getSemantics(_pill('工作区：项目'));
+      expect(semantics.label, '工作区：项目');
       expect(semantics.hint, isEmpty);
-      await tester.tap(find.text('在「项目」中'));
+      await tester.tap(find.text('工作区：项目'));
       await tester.pump();
       expect(opened, 1);
+    });
+  });
+
+  group('workspace and chat organization are distinct', () {
+    testWidgets('classification changes only the draft folder, not the workspace', (tester) async {
+      await _pumpChat(tester, withFolders: true);
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      final workspace = container.read(selectedWorkspaceProvider);
+      expect(find.text(_workspaceLabel), findsOneWidget);
+      final folderChip = tester.widget<QuietChip>(find.widgetWithText(QuietChip, '对话分类：未分类'));
+      expect(folderChip.icon, AppIcons.conversations);
+      expect(folderChip.icon, isNot(AppIcons.workspace));
+      expect(find.text('文件夹'), findsNothing);
+
+      await tester.tap(find.text('对话分类：未分类'));
+      await pumpFrames(tester);
+      expect(find.text('对话分类'), findsOneWidget);
+      expect(find.text('选择侧边栏中的对话分类，不会改变工作区或移动文件。'), findsOneWidget);
+      expect(find.text('未分类'), findsOneWidget);
+      await tester.tap(find.text('工作'));
+      await pumpFrames(tester);
+      expect(find.text('对话分类：工作'), findsOneWidget);
+      expect(container.read(pendingSessionFolderProvider), 'work');
+      expect(container.read(selectedWorkspaceProvider), same(workspace));
+      expect(container.read(currentSessionProvider), isNull);
+
+      await tester.tap(find.text('对话分类：工作'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('未分类'));
+      await pumpFrames(tester);
+      expect(find.text('对话分类：未分类'), findsOneWidget);
+      expect(container.read(pendingSessionFolderProvider), isNull);
+      expect(container.read(selectedWorkspaceProvider), same(workspace));
+      expect(container.read(drawerViewProvider).folders.length, 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('long names at 320dp and 200% text retain full accessible labels', (tester) async {
+      const name = '一个用于验证窄屏和大号字体显示的工作区';
+      await _pumpChat(
+        tester,
+        withFolders: true,
+        size: const Size(320, 780),
+        textScale: 2,
+        workspace: const Workspace(workspaceId: 'long', path: '/root/long', title: name, sessionIds: []),
+      );
+      final container = ProviderScope.containerOf(tester.element(find.byType(ChatScreen)));
+      container.read(pendingSessionFolderProvider.notifier).select('long');
+      await pumpFrames(tester);
+      for (final label in ['工作区：$name', '对话分类：一个用于验证窄屏和大号字体显示的会话分类']) {
+        final rect = _rect(tester, label);
+        expect(rect.left, greaterThanOrEqualTo(ChatEmptyState.sideMargin));
+        expect(rect.right, lessThanOrEqualTo(_screenWidth(tester) - ChatEmptyState.sideMargin));
+        expect(tester.getSemantics(_pill(label)).label, label);
+      }
+      expect(tester.takeException(), isNull);
     });
   });
 
   for (final brightness in Brightness.values) {
     final mode = brightness == Brightness.dark ? 'dark' : 'light';
     group('goldens ($mode)', () {
+      testWidgets('workspace and chat folder have distinct labels and icons', (tester) async {
+        await _pumpChat(tester, brightness: brightness, withFolders: true);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/empty_chat_folder_$mode.png'));
+        await tester.tap(find.text('对话分类：未分类'));
+        await pumpFrames(tester);
+        await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/empty_chat_folder_sheet_$mode.png'));
+      });
+
       testWidgets('connected, in a workspace', (tester) async {
         await _pumpChat(tester, brightness: brightness);
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/empty_tiers_$mode.png'));

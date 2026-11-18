@@ -1,5 +1,7 @@
 #!/bin/zsh
 # Render the iOS AppIcon (single size 1024: light, dark and tinted appearances) from the brand tile.
+# NOTE (2026-11-17): the shipped AppIcon is a painted Liquid Glass whale (sources in
+# /home/suyeo/dsh-go/plan/review-2026-11-14/design/), not this render; running this reverts to the flat tile.
 # Runs on the Mac (needs homebrew rsvg-convert + magick). Usage, from the repo root on the Mac:
 #   zsh tooling/ios/make-app-icon.sh
 # - light (the App Store icon): the rounded tile path in app/assets/brand/tile.svg becomes a

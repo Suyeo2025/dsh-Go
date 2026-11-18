@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/workspaces_state.dart';
 import '../../../state/session_deletion_state.dart';
@@ -197,7 +198,7 @@ class SelectionActionBar extends ConsumerWidget {
             Expanded(
               child: _ActionKey(
                 icon: AppIcons.moveToFolder,
-                label: l10n.shellMoveToFolder,
+                label: isRemoteOnlyPlatform ? l10n.sidebarAssignClassification : l10n.shellMoveToFolder,
                 onTap: none || busy ? null : onMove,
               ),
             ),

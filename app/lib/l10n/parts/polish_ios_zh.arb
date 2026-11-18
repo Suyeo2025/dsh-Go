@@ -1,0 +1,10 @@
+{
+  "polishIosSaveToFiles": "存到「文件」App",
+  "polishIosSaveToFilesHint": "存进「文件」App › DSH Go",
+  "polishIosSavedToFiles": "已保存到「文件」App › DSH Go › {name}",
+  "@polishIosSavedToFiles": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  }
+}

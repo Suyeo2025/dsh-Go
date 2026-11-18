@@ -653,7 +653,7 @@
   "viewEmptyConnecting": "正在连接引擎…",
   "viewEmptyDisconnected": "引擎未连接",
   "viewEmptyReconnect": "重新连接",
-  "viewEmptyWorkspace": "在「{value}」中",
+  "viewEmptyWorkspace": "工作区：{value}",
   "@viewEmptyWorkspace": {
     "placeholders": {
       "value": {
@@ -662,6 +662,18 @@
     }
   },
   "viewEmptySwitchWorkspace": "切换工作区",
+  "viewEmptyChatFolder": "对话分类：{name}",
+  "@viewEmptyChatFolder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewEmptyChatFolderNone": "对话分类：未分类",
+  "viewEmptyChatFolderTitle": "对话分类",
+  "viewEmptyChatFolderHelp": "选择侧边栏中的对话分类，不会改变工作区或移动文件。",
+  "viewEmptyChatFolderUnfiled": "未分类",
   "viewScheduleTitle": "自动化任务",
   "viewScheduleRefreshFailed": "没能刷新",
   "viewScheduleNone": "没有进行中的任务",

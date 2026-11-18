@@ -117,6 +117,11 @@ class IslandHandle extends ChangeNotifier {
   IslandFailure? get failure => _failure;
   IslandFailure? _failure;
 
+  /// Page-provided reason for an early slot/navigation failure.
+  String? get failureDetail => _failureDetail;
+  String? _failureDetail;
+  String? _lastStage;
+
   /// It had been ready before it failed: the recipe fits this DSH, the page
   /// moved under it (its slot gone after island.js's recoveries).
   bool get failedAfterReady => _failedAfterReady;
@@ -157,6 +162,7 @@ class IslandHandle extends ChangeNotifier {
   final IslandTheme _initialTheme;
   EdgeInsets _insets = EdgeInsets.zero;
   Timer? _readyTimer;
+  Timer? _readyPulseGrace;
   final _requests = StreamController<IslandMessage>.broadcast();
 
   /// Counts injections; island.js echoes the latest one it got in every
@@ -219,22 +225,24 @@ class IslandHandle extends ChangeNotifier {
     final id = _webViewId;
     if (id != null) await _platform.attach(id, dark: _theme.dark, textZoom: _theme.textZoom);
     if (_phase != IslandPhase.loading) return;
-    _readyTimer = Timer(recipe?.ready ?? IslandTiming.ready, () => _fail(IslandFailure.timeout));
+    _readyTimer = Timer(recipe?.ready ?? IslandTiming.ready, () {
+      _failureDetail = _lastStage == null ? null : 'stage=$_lastStage';
+      _fail(IslandFailure.timeout);
+    });
     _startPulse();
     await controller.loadRequest(_loadUrl).catchError((Object _) => _fail(IslandFailure.load));
   }
 
-  /// iOS, while loading: a no-op script once a second. The WKWebView sits
-  /// under the skeleton at the least visible alpha, and its page's timers
-  /// were seen to stop for seconds there (island.js's `stall` lines): a
-  /// script run from the app gives the page a turn, and its overdue timers
-  /// with it. Ends with the loading phase.
+  /// iOS: a no-op script once a second while loading and for a short grace
+  /// after ready. The WKWebView sits under the skeleton at low alpha, and its
+  /// page timers can stall there; running a script from the app gives overdue
+  /// timers a turn, including island.js's post-ready blank-content guard.
   Timer? _pulse;
 
   void _startPulse() {
     if (defaultTargetPlatform != TargetPlatform.iOS) return;
     _pulse = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_phase != IslandPhase.loading) {
+      if (_phase == IslandPhase.closed || _phase == IslandPhase.failed) {
         t.cancel();
         return;
       }
@@ -311,13 +319,19 @@ class IslandHandle extends ChangeNotifier {
       case IslandReady():
         if (_phase != IslandPhase.loading) return;
         _readyTimer?.cancel();
-        _pulse?.cancel();
+        // WKWebView timers can stall under the nearly-transparent island. Keep
+        // pulsing briefly after ready so island.js's 2.5 s empty guard runs.
+        _readyPulseGrace?.cancel();
+        _readyPulseGrace = Timer(const Duration(seconds: 3), () => _pulse?.cancel());
         _ready = message;
         _readyAfter = clock.elapsed;
         _setPhase(IslandPhase.ready);
       case IslandGaveUp(:final failure, :final detail):
+        _failureDetail = detail.isEmpty ? null : detail;
         if (kDebugMode && detail.isNotEmpty) debugPrint('[island] ${spec.slot} says: ${failure.name} $detail');
         _fail(failure);
+      case IslandStage(:final stage):
+        _lastStage = stage;
       case IslandSize(:final height):
         if (_contentHeight == height) return;
         _contentHeight = height;
@@ -360,6 +374,7 @@ class IslandHandle extends ChangeNotifier {
   void _fail(IslandFailure failure) {
     if (_phase == IslandPhase.closed || _phase == IslandPhase.failed) return;
     _readyTimer?.cancel();
+    _readyPulseGrace?.cancel();
     _pulse?.cancel();
     _failure = failure;
     _failedAfterReady = _phase == IslandPhase.ready;
@@ -443,6 +458,7 @@ class IslandHandle extends ChangeNotifier {
   Future<void> close({IslandFailure? because}) async {
     if (_phase == IslandPhase.closed) return;
     _readyTimer?.cancel();
+    _readyPulseGrace?.cancel();
     _pulse?.cancel();
     _themeTimer?.cancel();
     _requestGate?.cancel();
@@ -459,6 +475,7 @@ class IslandHandle extends ChangeNotifier {
   @override
   void dispose() {
     _readyTimer?.cancel();
+    _readyPulseGrace?.cancel();
     _pulse?.cancel();
     _themeTimer?.cancel();
     _requestGate?.cancel();

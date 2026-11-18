@@ -1,0 +1,5 @@
+# Optional shared metadata service and Web UI. Does not replace workspaces,
+# alter session files, or mount a second copy of a third-party sidebar.
+- insert:
+    - id: session-folders
+      name: dsh-session-folders

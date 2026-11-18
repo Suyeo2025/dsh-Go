@@ -105,14 +105,16 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
     if (next != null && next != key) _want(next.$1, next.$2);
   }
 
-  Future<void> _choose() async {
+  /// The system picker, or [builtin] when given.
+  Future<void> _choose([BuiltinWallpaper? builtin]) async {
     if (_busy) return;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     setState(() => _busy = true);
     LaunchImportProblem? problem;
     try {
-      problem = await ref.read(customWallpaperProvider.notifier).choose();
+      final notifier = ref.read(customWallpaperProvider.notifier);
+      problem = builtin == null ? await notifier.choose() : await notifier.chooseBuiltin(builtin);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -150,6 +152,7 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
           onDefault: () => unawaited(notifier.use(false)),
           onCustom: stored == null ? () => unawaited(_choose()) : () => unawaited(notifier.use(true)),
         ),
+        BuiltinWallpaperRow(busy: _busy, onPick: (builtin) => unawaited(_choose(builtin))),
         ExpandReveal(
           open: on,
           child: Column(
@@ -196,6 +199,93 @@ class _WallpaperSectionState extends ConsumerState<WallpaperSection> {
           onTap: () => unawaited(showWallpaperPreview(context)),
         ),
       ],
+    );
+  }
+}
+
+/// 内置壁纸: the wallpapers that come with the app, small and side by side under the two phones.
+/// Tapping one takes a copy as the custom wallpaper, in use at once (framing and look as usual).
+///
+/// ```
+///   内置壁纸
+///   ╭──╮ ╭──╮ ╭──╮ ╭──╮
+///   │░░│ │▓▓│ │░░│ │▓▓│
+///   ╰──╯ ╰──╯ ╰──╯ ╰──╯
+///   晨雾  深海  流光  极光
+/// ```
+class BuiltinWallpaperRow extends StatelessWidget {
+  const BuiltinWallpaperRow({super.key, required this.onPick, this.busy = false});
+
+  final ValueChanged<BuiltinWallpaper> onPick;
+
+  /// A pick is being read in: the row takes no taps.
+  final bool busy;
+
+  static const gap = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final caption = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(SettingsMetrics.inset, 0, SettingsMetrics.inset, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(context.l10n.wallpaperBuiltin, style: settingsTitleStyle(context)),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, builtin) in BuiltinWallpaper.values.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                Expanded(
+                  child: Pressable(
+                    key: ValueKey('wallpaper-builtin-${builtin.name}'),
+                    onTap: busy ? null : () => onPick(builtin),
+                    semanticLabel: builtin.label,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: ShapeDecoration(
+                              shape: RoundedSuperellipseBorder(
+                                borderRadius: AppShape.radiusMd,
+                                side: BorderSide(
+                                  color: scheme.outlineVariant.withValues(alpha: 0.6),
+                                  strokeAlign: BorderSide.strokeAlignInside,
+                                ),
+                              ),
+                            ),
+                            child: ClipRSuperellipse(
+                              borderRadius: AppShape.radiusMd,
+                              child: Image.asset(
+                                builtin.thumb,
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
+                                gaplessPlayback: true,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ExcludeSemantics(
+                          child: Text(builtin.label, style: caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

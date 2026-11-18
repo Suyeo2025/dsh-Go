@@ -10,7 +10,7 @@
 //
 // Messages go to the app's `DshGoIsland` channel as JSON, `t` is the type:
 //   ready {slot, cell, release, found}     empty / error {slot, code, detail}
-//   size {h}     hit {rects, dpr}     link {url}     session {id}
+//   stage {stage}     size {h}     hit {rects, dpr}     link {url}     session {id}
 //
 // Only marks official nodes with data-dsh-go-island attributes (island.css
 // reacts to them) and clicks official controls; never removes, moves or
@@ -83,6 +83,10 @@
     if (trace.length < 40) trace.push((Date.now() - t0) + ' ' + name);
   }
 
+  function stage(name) {
+    post({ t: 'stage', slot: st.cfg && st.cfg.slot || '', stage: name });
+  }
+
   // The last ready / empty / error this page said: said again under a newer
   // load id when the app injects into the same document twice.
   var terminal = null;
@@ -92,7 +96,9 @@
     if (st.leaving) return;
     if (msg && (msg.t === 'ready' || msg.t === 'empty' || msg.t === 'error')) terminal = msg;
     if (msg && msg.t !== 'size' && msg.t !== 'hit') {
-      step('post ' + msg.t + (msg.code ? ' ' + msg.code : '') + (msg.detail ? ' ' + String(msg.detail).slice(0, 80) : ''));
+      step(msg.t === 'stage'
+        ? 'stage ' + msg.stage
+        : 'post ' + msg.t + (msg.code ? ' ' + msg.code : '') + (msg.detail ? ' ' + String(msg.detail).slice(0, 80) : ''));
     }
     // Which load of the page this is (the app drops what a page it already
     // navigated away from still says).
@@ -791,24 +797,45 @@
   // there is no id to read back: the one button by exactly its name, no
   // other section the bridge reports under that name, then that button
   // current and the section drawn changed. Anything less is a miss.
+  function settingsNavItems(dialog) {
+    return Array.prototype.map.call(dialog.querySelectorAll('nav button'), function (button) {
+      return {
+        id: button.id || button.getAttribute('data-section-id') || button.getAttribute('data-settings-section') || null,
+        text: text(button),
+        current: isCurrent(button),
+      };
+    });
+  }
+
+  function settingsNavDetail(kind, dialog, names) {
+    return kind + ': expected=' + JSON.stringify(names) + ' items=' + JSON.stringify(settingsNavItems(dialog));
+  }
+
   async function openSettingsSection(names) {
+    stage('openSettings');
     if (namedElsewhere('settings.section', names)) return miss('section', 'another section by its name');
     var dialog = await waitFor(function () { return document.querySelector('[data-shortcut-modal="settings"]'); }, 2000);
     if (!dialog) return miss('section', 'no settings');
+    stage('navLookup');
     var nav = await onlyByName(dialog, 'nav button', names, 1500);
-    if (nav === 'two') return miss('section', 'two by its name');
-    if (!nav) return miss('section', 'none by its name');
-    return pressUntilCurrent('section', nav, function () { return allByExactName(dialog, 'nav button', names); }, 'settings.section');
+    if (nav === 'two' || !nav) {
+      var navDetail = settingsNavDetail('navMiss', dialog, names);
+      miss('section', navDetail);
+      return navDetail;
+    }
+    return pressUntilCurrent('section', nav, function () { return allByExactName(dialog, 'nav button', names); }, 'settings.section', function () { return settingsNavDetail('clickedNotMounted', dialog, names); });
   }
 
   // Presses [control] (unless it is current already) and waits for the page
   // to say so: the one control by the name ([again] finds them anew) is
   // current, and [slot] draws something else than before (or drew it
   // already).
-  async function pressUntilCurrent(what, control, again, slot) {
+  async function pressUntilCurrent(what, control, again, slot, failureDetail) {
     var before = drawnIn(slot);
     if (isCurrent(control) && before) return hit(what, 'already current');
+    stage('click');
     control.click();
+    stage('waitSlot');
     // A long conversation behind the dialog (the wide layout draws it)
     // makes the client slow to draw the section on a phone or tablet.
     var ok = await waitFor(function () {
@@ -821,6 +848,11 @@
     // whether the slot drew anything new.
     var after = again();
     var drawnNow = drawnIn(slot);
+    if (failureDetail) {
+      var detail = typeof failureDetail === 'function' ? failureDetail() : failureDetail;
+      miss(what, detail);
+      return detail;
+    }
     return miss(what, 'not current after the click (' + after.length + ' by the name, current ' +
       (after.length === 1 && isCurrent(after[0])) + ', drawn ' + (drawnNow ? (drawnNow === before ? 'same' : 'new') : 'none') +
       ', ' + viewport() + ')');
@@ -1203,6 +1235,7 @@
   // conversation selected (init starts over on the next load).
   async function navigate(target, attempt) {
     target = target || {};
+    stage('navigate');
     step('navigate#' + attempt + ' ' + JSON.stringify(target).slice(0, 120));
     var web = target.web ? Object.assign({}, target.web) : null;
     var hopId = (st.cfg && st.cfg.slot) + '|' + (target.session || '');
@@ -1231,7 +1264,9 @@
       if (!shown && !st.hopsSeen && hopTo(target.session, hopId)) return 'hop';
     }
     if (web && Object.keys(web).length && window.__dshAppOpen) {
+      stage('openBridge');
       window.__dshAppOpen(web);
+      stage('waitBridge');
       try { await window.__dshAppOpening; } catch (e) {}
     }
     step('web done');
@@ -1444,6 +1479,7 @@
       try { opened = await navigate(cfg.target, attempt); } catch (e) { opened = false; }
       if (opened === 'hop') return; // the page reloads into the conversation
       if (opened === 'absent') break; // the page has no such slot: no retry
+      if (typeof opened === 'string' && (opened.indexOf('navMiss:') === 0 || opened.indexOf('clickedNotMounted:') === 0)) break;
       // A keyed slot swaps its occupant a render after the click: let it, so
       // the previous one (the conversation in `main`) isn't taken for ours.
       if (cfg.target && (cfg.target.web || cfg.target.then)) await sleep(cfg.settleMs || 150);
@@ -1466,7 +1502,7 @@
         t: 'empty',
         slot: cfg.slot,
         code: exists ? 'empty' : 'slot-missing',
-        detail: opened === 'absent' ? 'absent' : opened ? '' : 'navigation',
+        detail: opened === 'absent' ? 'absent' : typeof opened === 'string' && (opened.indexOf('navMiss:') === 0 || opened.indexOf('clickedNotMounted:') === 0) ? opened : opened ? '' : 'navigation',
       });
     }
     if (cfg.mask && thirdPartyAll(cfg) === 0) {
@@ -1503,6 +1539,40 @@
       // The client writes its state a moment later too.
       setTimeout(restoreViewPreference, 1500);
     }
+    // A mounted outlet can still be visually blank (for example, a plugin
+    // section whose client failed to render). Do not leave a white island up:
+    // allow the page a short settle window, then use the normal Web fallback.
+    if (cfg.slot === 'settings.section') setTimeout(function () {
+      if (st.phase !== 'ready' || hasVisibleContent()) return;
+      post({ t: 'empty', slot: cfg.slot, code: 'empty', detail: 'no-visible-content' });
+    }, 2500);
+  }
+
+  function hasVisibleContent() {
+    var roots = st.slotEls || (st.slotEl ? [st.slotEl] : []);
+    for (var i = 0; i < roots.length; i++) {
+      var root = roots[i];
+      if (!root || !root.isConnected) continue;
+      var nodes = [root].concat(Array.prototype.slice.call(root.querySelectorAll('*')));
+      for (var j = 0; j < nodes.length; j++) {
+        var e = nodes[j];
+        var visible = true;
+        for (var a = e; a && a !== document.documentElement; a = a.parentElement) {
+          var style = getComputedStyle(a);
+          if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0) {
+            visible = false;
+            break;
+          }
+        }
+        if (!visible) continue;
+        var r = e.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0 || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue;
+        // Visible text catches ordinary pages; a sized canvas/image/SVG also
+        // counts, so graphical sections are not mistaken for a blank page.
+        if ((e.innerText || '').trim() || e !== root) return true;
+      }
+    }
+    return false;
   }
 
   window.addEventListener('pagehide', function () {

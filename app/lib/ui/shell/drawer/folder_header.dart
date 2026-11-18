@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../common/expand_reveal.dart';
 import '../../theme/app_icons.dart';
@@ -43,7 +44,11 @@ class DrawerFolderHeader extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: open,
-      label: count == 0 ? l10n.shellFolderLabel(folder.name) : l10n.shellFolderChatCount(folder.name, count),
+      label: isRemoteOnlyPlatform
+          ? l10n.sidebarClassificationChatCount(folder.name, count)
+          : count == 0
+          ? l10n.shellFolderLabel(folder.name)
+          : l10n.shellFolderChatCount(folder.name, count),
       onTap: onTap,
       onLongPress: onLongPress,
       excludeSemantics: true,

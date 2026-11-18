@@ -9,7 +9,7 @@ import 'package:dsh_app/state/balance_state.dart';
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/commands_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
-import 'package:dsh_app/state/features_state.dart' show agentPresetsProvider;
+import 'package:dsh_app/state/features_state.dart' show agentPresetsProvider, jobsProvider;
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
@@ -377,6 +377,7 @@ class ChatHarness {
     this.settings = const AppSettings(loaded: true, apiKey: testKey),
     this.catalog,
     this.runtime,
+    this.jobs = const [],
     this.extra = const [],
     FakePicker? picker,
   }) : sessions = FakeSessions(created: created),
@@ -391,6 +392,10 @@ class ChatHarness {
   final AppSettings settings;
   final ModelCatalog? catalog;
   final LocalRuntimeController Function()? runtime;
+
+  /// What `job/list` says for every conversation: the header's jobs capsule
+  /// and status line read it.
+  final List<JobInfo> jobs;
 
   /// Overrides of providers the harness leaves alone (the active host, updates).
   final List<Override> extra;
@@ -428,6 +433,9 @@ class ChatHarness {
     sessionUsageProvider.overrideWith2((id) => FakeUsage(id, usage[id] ?? SessionUsage.empty)),
     sessionsProvider.overrideWith(() => sessions),
     currentSessionProvider.overrideWith(() => FixedSession(session)),
+    // The header's jobs capsule and status line stream `job/list`; no host
+    // answers here, so [jobs] is the whole roster.
+    jobsProvider.overrideWith((ref, id) => Stream.value(jobs)),
     chatProvider.overrideWith2(
       (id) => controllers[id] = FakeChatController(id, states[id] ?? const ChatState(loading: false)),
     ),

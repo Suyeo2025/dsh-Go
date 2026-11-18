@@ -14,6 +14,7 @@ import 'package:dsh_app/ui/chat/empty_actions.dart';
 import 'package:dsh_app/ui/chat/empty_state.dart';
 import 'package:dsh_app/ui/chat/model_sheet.dart';
 import 'package:dsh_app/ui/chat/slash_palette.dart';
+import 'package:dsh_app/ui/chat/mention/mention_picker.dart';
 import 'package:dsh_app/ui/chat/widgets/live_clock.dart' show runClock;
 import 'package:dsh_app/ui/chat/widgets/whale_tail.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart';
@@ -117,6 +118,24 @@ void main() {
       find.descendant(of: find.byType(SlashPalette), matching: find.byIcon(slashIconFor('compact'))),
     );
     expect(icon.dx, moreOrLessEquals(plus.dx, epsilon: 0.5));
+  });
+
+  testWidgets('focused existing conversation keeps slash and mention overlays reachable', (tester) async {
+    await _pump(tester, ChatHarness(session: 's1', states: {'s1': const ChatState(loading: false)}));
+    final field = find.byType(TextField);
+    await tester.showKeyboard(field);
+    await pumpFrames(tester, 2);
+
+    await tester.enterText(field, '/');
+    await pumpFrames(tester, 3);
+    expect(find.byType(SlashPalette), findsOneWidget);
+    expect(find.byType(SlashPalette).hitTestable(), findsOneWidget);
+
+    await tester.enterText(field, '@');
+    await pumpFrames(tester, 3);
+    expect(find.byType(MentionPicker), findsOneWidget);
+    expect(find.byType(MentionPicker).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('model sheet on a 360dp phone with large text', (tester) async {

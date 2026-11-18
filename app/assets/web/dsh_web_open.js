@@ -196,7 +196,20 @@
 
   async function openSettings(r, key) {
     var direct = byName(sidebar(), 'button', LABELS.settingsButton);
-    if (direct) {
+    var narrow = window.matchMedia ? window.matchMedia('(max-width: 767px)').matches : window.innerWidth <= 767;
+    if (narrow && (!direct || !direct.getClientRects().length)) {
+      // The settings button lives in the mobile drawer. A hidden button is
+      // still in the DOM, but clicking it before opening the drawer does not
+      // open Settings.
+      if (window.__dshApp && window.__dshApp.sidebarOpen) {
+        if (!window.__dshApp.sidebarOpen()) window.__dshApp.toggleSidebar();
+      } else {
+        press(r, await waitFor(function () { return byName(document, 'button', LABELS.openSidebar); }, 3000, r));
+      }
+      await sleep(400);
+      direct = byName(sidebar(), 'button', LABELS.settingsButton);
+    }
+    if (direct && (!narrow || direct.getClientRects().length)) {
       if (!press(r, direct)) return false;
     } else {
       var menu = await waitFor(function () { return byName(document, 'button', LABELS.accountMenu); }, 8000, r);

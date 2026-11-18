@@ -424,7 +424,8 @@ void main() {
       'itemId': 'last',
       'action': {'kind': 'remove'},
     });
-    expect((a.wire.calls[2]['args']! as Map)['request'], containsPair('requestId', 'request-last'));
+    // A fresh request id: DSH would answer the old one as accepted and drop it.
+    expect((a.wire.calls[2]['args']! as Map)['request'], containsPair('requestId', isNot('request-last')));
     expect(
       (a.wire.calls[2]['args']! as Map)['request'],
       containsPair('content', [

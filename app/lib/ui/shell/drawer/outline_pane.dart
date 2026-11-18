@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/happening_state.dart';
 import '../../../state/outline_state.dart';
@@ -34,7 +35,10 @@ class OutlinePane extends ConsumerWidget {
     final l10n = context.l10n;
     final happening = ref.watch(happeningProvider.select((list) => list.length));
     final sections = ref.watch(workspaceSectionsProvider);
-    final folders = ref.watch(drawerViewProvider.select((v) => v.folders));
+    final allFolders = ref.watch(drawerViewProvider.select((v) => v.folders));
+    final folders = isRemoteOnlyPlatform
+        ? _locatableFolders(allFolders, ref.watch(drawerScopeProvider), ref.watch(drawerFilterProvider))
+        : allFolders;
     final marks = ref.watch(outlineMarksProvider);
     final workspaces = [for (final section in sections) ...section.items];
     return Semantics(
@@ -71,7 +75,8 @@ class OutlinePane extends ConsumerWidget {
                       key: ValueKey('outline-ws-${w.workspaceId}'),
                       tooltip: w.title,
                       semantics: l10n.smIpadWorkspaceKey(w.title),
-                      selected: marks.markedWorkspaceId == w.workspaceId,
+                      selected:
+                          (isRemoteOnlyPlatform ? marks.selectedWorkspaceId : marks.markedWorkspaceId) == w.workspaceId,
                       onTap: () => focusWorkspace(ref, w.workspaceId),
                       child: _Initial(title: w.title, id: w.workspaceId),
                     ),
@@ -80,7 +85,9 @@ class OutlinePane extends ConsumerWidget {
                     _OutlineKey(
                       key: ValueKey('outline-folder-${f.id}'),
                       tooltip: f.name,
-                      semantics: l10n.smIpadFolderKey(f.name),
+                      semantics: isRemoteOnlyPlatform
+                          ? l10n.sidebarClassificationKey(f.name)
+                          : l10n.smIpadFolderKey(f.name),
                       onTap: () => focusFolder(ref, f.id),
                       child: FolderMarkGlyph.of(f, size: 20),
                     ),
@@ -105,9 +112,11 @@ class OutlinePane extends ConsumerWidget {
   /// 全部对话: no workspace filter, every workspace group open.
   static void showAll(WidgetRef ref) {
     unawaited(ref.read(workspacePrefsProvider.notifier).select(null));
-    final view = ref.read(drawerViewProvider.notifier);
-    for (final id in ref.read(drawerViewProvider).collapsedWorkspaces) {
-      unawaited(view.setWorkspaceCollapsed(id, false));
+    if (!isRemoteOnlyPlatform) {
+      final view = ref.read(drawerViewProvider.notifier);
+      for (final id in ref.read(drawerViewProvider).collapsedWorkspaces) {
+        unawaited(view.setWorkspaceCollapsed(id, false));
+      }
     }
     ref.read(outlineScrollTopProvider.notifier).request();
   }
@@ -115,6 +124,11 @@ class OutlinePane extends ConsumerWidget {
   /// A workspace key: in the tree (all workspaces listed) its group opens
   /// and the others fold, once; otherwise the list filters to it.
   static void focusWorkspace(WidgetRef ref, String workspaceId) {
+    if (isRemoteOnlyPlatform) {
+      unawaited(ref.read(workspacePrefsProvider.notifier).select(workspaceId));
+      ref.read(outlineScrollTopProvider.notifier).request();
+      return;
+    }
     final view = ref.read(drawerViewProvider);
     final filtered = ref.read(selectedWorkspaceIdProvider) != null;
     if (view.layout != DrawerLayout.time && !filtered) {
@@ -149,11 +163,27 @@ class OutlinePane extends ConsumerWidget {
   static void focusFolder(WidgetRef ref, String folderId) {
     final notifier = ref.read(drawerViewProvider.notifier);
     final view = ref.read(drawerViewProvider);
-    for (final f in view.folders) {
+    final folders = isRemoteOnlyPlatform
+        ? _locatableFolders(view.folders, ref.read(drawerScopeProvider), ref.read(drawerFilterProvider))
+        : view.folders;
+    if (isRemoteOnlyPlatform && !folders.any((f) => f.id == folderId)) return;
+    for (final f in folders) {
       final close = f.id != folderId;
       if (f.collapsed != close) unawaited(notifier.setCollapsed(f.id, close));
     }
     ref.read(outlineScrollTopProvider.notifier).request();
+  }
+
+  /// A shortcut must point at a header that the current native list renders.
+  /// This is a display intersection, never a shared membership cleanup.
+  static List<DrawerFolder> _locatableFolders(List<DrawerFolder> folders, DrawerScope? scope, DrawerFilter filter) {
+    if (scope == null || filter != DrawerFilter.all) return const [];
+    if (!scope.scoped) return folders;
+    final visible = {for (final session in scope.sessions) session.sessionId};
+    return [
+      for (final folder in folders)
+        if (folder.sessionIds.any(visible.contains)) folder,
+    ];
   }
 
   static Future<void> _openArchived(BuildContext context, WidgetRef ref) async {

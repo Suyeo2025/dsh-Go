@@ -17,6 +17,15 @@ The iOS app is a remote client: no local engine/PRoot. Builds run on the Mac bui
 | `Signing.xcconfig`, `ExportOptions.plist` | Mac | manual App Store signing |
 | `sim-smoke.sh` → `sim-smoke-mac.zsh` | whole → Mac | `app/integration_test/ios_smoke_test.dart` on a throwaway simulator (`--ipad`, `--offline`) → `logs/sim-smoke[-ipad]/`; `--links`: a debug simulator build on its own — a share dropped in the App Group inbox must open a new conversation, then `dshgo://` links warm and cold → `logs/sim-links/` (no host needed) |
 | `sim-islands.sh` → `sim-islands-mac.zsh` | whole → Mac | `app/integration_test/ios_islands_test.dart` (= `sim-smoke.sh --islands`): every plugin seat of the real host at page size — island / web fallback / native — plus `dsh/islands device` and a warm `dshgo://open/settings` → `logs/sim-islands/islands.json` + shots |
+| `mac-slot.zsh` | Mac | `zsh mac-slot.zsh <command…>`: waits for one of `MAC_SLOTS` (default 2) shared slots (`/tmp/dsh-go-slot.N`), so checkouts working in parallel don't overload the Mac |
+
+Options of `sim-smoke.sh` (environment):
+
+- Parallel checkouts on one Mac: `MAC_WS=Workspace/<name> DG_SIM_SUFFIX=-<name> MAC_SLOTS=2 tooling/ios/sim-smoke.sh …`
+  syncs to `~/Workspace/<name>/src`, logs to `~/Workspace/<name>/logs`, names the simulators `dsh-go-smoke…-<name>` and
+  waits for a Mac slot. The Mac-side scripts honour `DG_WS` / `DG_SIM_SUFFIX` directly.
+- `SIM_CONTENT_SIZE=<simctl content_size>` (e.g. `accessibility-extra-extra-extra-large`) sets the simulator's Dynamic
+  Type before the run.
 
 ## local.env
 

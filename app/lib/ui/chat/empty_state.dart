@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../pets/pet_signals.dart' show petTakesWhaleProvider;
+import '../pets/pet_perch.dart';
 import '../../state/features_state.dart' show agentPresetsProvider;
 import '../../state/new_chat_preset_state.dart';
 import '../common/app_sheet.dart';
@@ -78,7 +79,7 @@ String greetingFor(DateTime now) {
 ///                 ⌒)
 ///               下午好
 ///           今天想做点什么？
-///         ( ▢ 在「dsh-app」中 ⌄ )        ← 断线时这里换成主色「重新连接」
+///         ( ▢ 工作区：dsh-app ⌄ )        ← 断线时这里换成主色「重新连接」
 ///
 ///   ( ▢ 看看工作区有什么 ) ( </> 写个词频统计脚本 )
 ///   ( >_ 新建 Node.js 项目 ) ( ◌ rebase 还是 merge )
@@ -256,13 +257,15 @@ class ChatEmptyState extends StatelessWidget {
               if (suggestions.isNotEmpty)
                 ExpandReveal(
                   open: retry == null && idle == null,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: suggestionsGap),
-                    child: SuggestionChips(
-                      suggestions: suggestions,
-                      enabled: connected,
-                      onSuggestion: onSuggestion,
-                      firstIndex: order,
+                  child: PetAvoid(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: suggestionsGap),
+                      child: SuggestionChips(
+                        suggestions: suggestions,
+                        enabled: connected,
+                        onSuggestion: onSuggestion,
+                        firstIndex: order,
+                      ),
                     ),
                   ),
                 ),

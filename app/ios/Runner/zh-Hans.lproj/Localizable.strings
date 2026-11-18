@@ -5,3 +5,6 @@
 "DG_DONE" = "回复完成了";
 "DG_FAILED" = "回复出错了";
 "DG_NOTICE" = "推送服务需要在服务器上处理";
+"privacy.unlock" = "解锁 DSH Go";
+"privacy.cancel" = "取消";
+"privacy.authReason" = "解锁 DSH Go";

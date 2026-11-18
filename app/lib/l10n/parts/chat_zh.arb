@@ -83,6 +83,14 @@
   "chatDisconnected": "连接已断开",
   "chatReconnecting": "重新连接中",
   "chatGenerating": "生成中",
+  "chatJobsRunningCount": "{count} 个后台任务运行中",
+  "@chatJobsRunningCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "chatGoToSettings": "去设置",
   "chatListeningEllipsis": "正在聆听…",
   "chatTranscribingEllipsis": "正在转写…",

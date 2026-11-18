@@ -950,12 +950,16 @@ void main() {
       return ids.values.toList();
     }
 
-    test('立即发送: out, stop, back under the same request id', () async {
+    test('立即发送: out, stop, back under a fresh request id', () async {
       final ids = await waiting(['用中文']);
       expect(bubble('用中文').slot, InboxSlot.nextStep);
       expect(await chat().sendNow(bubble('用中文')), isEmpty);
       expect(client.calls, ['remove:i-用中文', 'cancel', 'prompt:steer:用中文']);
-      expect(client.prompts.last.requestId, ids.single);
+      // DSH answers a request id it has seen in the inbox as accepted without
+      // queueing it again: the old one would lose the prompt.
+      final fresh = client.prompts.last.requestId;
+      expect(fresh, isNot(ids.single));
+      expect(state().pending.single.requestId, fresh);
       expect(state().stopping, isTrue);
     });
 
@@ -967,16 +971,18 @@ void main() {
       // The removal comes back as a canceled splice, like a withdrawal.
       splice('next-step', removed: 1, canceled: true);
       await settle();
+      final fresh = client.prompts.last.requestId!;
+      expect(fresh, isNot(ids.single));
       final out = state().pending.single;
-      expect(out.requestId, ids.single);
+      expect(out.requestId, fresh);
       expect(out.inboxId, isNull);
       expect(out.mode, SendMode.now);
       // Back before the inbox says so: still there.
-      client.promptResult!.complete(ids.single);
+      client.promptResult!.complete(fresh);
       expect(await sending, isEmpty);
       await settle();
-      expect(state().pending.single.requestId, ids.single);
-      splice('next-step', inserted: [msg('i2', '用中文', ids.single)]);
+      expect(state().pending.single.requestId, fresh);
+      splice('next-step', inserted: [msg('i2', '用中文', fresh)]);
       await settle();
       expect(state().pending.single.inboxId, 'i2');
       expect(state().pending.single.slot, InboxSlot.nextStep);
@@ -1005,7 +1011,7 @@ void main() {
       expect(client.calls, ['remove:i1', 'cancel', 'upload:notes.md', 'prompt:steer:看看这个']);
       expect(client.prompts.last.receipts, ['receipt-notes.md']);
       expect(client.prompts.last.images, 1);
-      expect(client.prompts.last.requestId, id);
+      expect(client.prompts.last.requestId, isNot(id));
     });
 
     test('立即发送: the queue behind it goes back after it', () async {
@@ -1043,12 +1049,13 @@ void main() {
     });
 
     test('立即发送: an unknown outcome keeps the request id for a retry', () async {
-      final ids = await waiting(['用中文']);
+      await waiting(['用中文']);
       client.promptError = const DshCarrierLostException('gone');
       expect(await chat().sendNow(bubble('用中文')), hasLength(1));
+      final putBack = client.prompts.last.requestId;
       client.promptError = null;
       await chat().send('用中文');
-      expect(client.prompts.last.requestId, ids.single);
+      expect(client.prompts.last.requestId, putBack);
     });
 
     test('plain text from elsewhere can go now; attachments cannot', () async {
@@ -1066,12 +1073,13 @@ void main() {
       await settle();
       splice('next-turn', removed: 1, canceled: true);
       await settle();
-      // Ours while it is out: the bubble stays.
-      expect(bubble('电脑上发的').requestId, 'other');
-      client.promptResult!.complete('other');
+      // Ours while it is out: the bubble stays, under the id it goes back with.
+      final fresh = client.prompts.last.requestId!;
+      expect(fresh, isNot('other'));
+      expect(bubble('电脑上发的').requestId, fresh);
+      client.promptResult!.complete(fresh);
       await sending;
       expect(client.calls, ['remove:i1', 'cancel', 'prompt:queue:电脑上发的']);
-      expect(client.prompts.last.requestId, 'other');
     });
 
     test('发送 with no turn running wakes it without a stop', () async {
@@ -1086,7 +1094,36 @@ void main() {
       final ids = await waiting(['插话一', '插话二'], ['排队一', '排队二']);
       expect(await chat().cancel(), isEmpty);
       expect(client.calls, ['cancel', 'remove:i-排队二', 'prompt:queue:排队二']);
-      expect(client.prompts.last.requestId, ids.last);
+      expect(client.prompts.last.requestId, isNot(ids.last));
+    });
+
+    test('stop: the queued prompt put back waits again, never stuck as sent', () async {
+      // DSH 0.2.2 keeps the inbox across a stop; taking the prompt out comes
+      // back as a canceled splice, and only a fresh request id queues it again.
+      final ids = await waiting(const [], ['看下']);
+      expect(await chat().cancel(), isEmpty);
+      final fresh = client.prompts.last.requestId!;
+      expect(fresh, isNot(ids.single));
+      splice('next-turn', removed: 1, canceled: true);
+      log('turn/end', {
+        'turn': 1,
+        'reason': {
+          'kind': 'aborted',
+          'reason': {'kind': 'user'},
+        },
+      });
+      splice('next-turn', inserted: [msg('i2', '看下', fresh)]);
+      await settle();
+      final back = state().pending.single;
+      expect(back.requestId, fresh);
+      expect(back.inboxId, 'i2');
+      expect(back.slot, InboxSlot.nextTurn);
+      // The next turn takes it: the echo removes the bubble.
+      log('turn/start', {'turn': 2});
+      splice('next-turn', removed: 1);
+      log('user/message', msg('i2', '看下', fresh));
+      await settle();
+      expect(state().pending, isEmpty);
     });
 
     test('stop: interjections only, the last one goes back as one', () async {

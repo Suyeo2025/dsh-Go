@@ -122,6 +122,20 @@ class SyncHarness {
       'value': {'records': <Object?>[], 'hasMore': false},
     };
     host.onOpen = (socket, id, endpoint, payload) {
+      // This fixture models an old host without the optional folder plugin.
+      // Its unary route is unclaimed (404); the authenticated mux gives the
+      // explicit capability evidence, rather than a proxy-status guess.
+      if (endpoint == 'sessionFolders/follow') {
+        socket.send({
+          'type': 'error',
+          'streamId': id,
+          'error': {
+            'code': 'gateway/invocation-unavailable',
+            'message': 'no active Remote method exports this endpoint',
+          },
+        });
+        return;
+      }
       if (endpoint != 'session/follow') throw StateError('Unexpected stream $endpoint');
       h.follows.add((socket: socket, id: id));
       switch (h.followMode) {

@@ -1,0 +1,12 @@
+{
+  "directPasteLaunchLink": "Paste launch link",
+  "directClipboardEmpty": "The clipboard is empty.",
+  "directClipboardInvalid": "No valid DSH launch link found in the clipboard.",
+  "directClipboardUnavailable": "Can’t read the clipboard. Enter the URL and token yourself.",
+  "directHttpWarning": "HTTP connections are unencrypted. Use only on a trusted local network; you can still save this host.",
+  "@directPasteLaunchLink": {"description": "Pastes a DSH launch link from the clipboard after explicit user action."},
+  "@directClipboardEmpty": {"description": "Shown when the user asks to paste but the clipboard is empty."},
+  "@directClipboardInvalid": {"description": "Shown when clipboard text is not a DSH launch link."},
+  "@directClipboardUnavailable": {"description": "Shown when the clipboard cannot be read."},
+  "@directHttpWarning": {"description": "Non-blocking warning for a non-local HTTP host; saving remains available."}
+}

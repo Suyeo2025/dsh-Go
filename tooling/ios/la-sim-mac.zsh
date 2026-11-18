@@ -27,7 +27,7 @@ while (( $# )); do
   shift
 done
 OUT=$DG_LOGS/live-activity
-DEV_NAME=dsh-go-la
+DEV_NAME=dsh-go-la${DG_SIM_SUFFIX:-}
 DEV_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]]; print(r[-1]["identifier"])')
 rm -rf $OUT; mkdir -p $OUT/boards

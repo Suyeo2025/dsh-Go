@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../platform/platform_caps.dart';
 import '../../state/connection_state.dart';
 import '../../state/drawer_view_state.dart';
 import '../../state/sessions_state.dart';
@@ -44,13 +45,18 @@ class WorkspaceSwitcher extends ConsumerWidget {
     final theme = Theme.of(context);
     final tertiary = DshColors.of(context).textTertiary;
     final retainedLabel = retained?.workspaceLabel;
-    final label = retainedLabel != null
+    final workspaceLabel = retainedLabel != null
         ? retainedLabel == 'default-workspace'
               ? defaultWorkspaceTitle
               : retainedLabel
         : selected == null
-        ? l10n.remoteWorkspaceAllChats
+        ? null
         : workspaceTitle(selected);
+    final label = workspaceLabel == null
+        ? l10n.remoteWorkspaceAllChats
+        : isRemoteOnlyPlatform
+        ? l10n.sidebarWorkspaceScope(workspaceLabel)
+        : workspaceLabel;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
       child: Align(
@@ -58,7 +64,9 @@ class WorkspaceSwitcher extends ConsumerWidget {
         child: Semantics(
           button: true,
           enabled: ready,
-          label: l10n.remoteWorkspaceSwitcherSemantics(label),
+          label: isRemoteOnlyPlatform
+              ? l10n.sidebarScopeSemantics(label)
+              : l10n.remoteWorkspaceSwitcherSemantics(label),
           excludeSemantics: true,
           child: InkWell(
             onTap: ready ? () => showWorkspaceSheet(context, onManage: onManage) : null,
@@ -146,13 +154,20 @@ class WorkspaceSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SheetTitleBar(l10n.remoteWorkspace),
+              SheetTitleBar(isRemoteOnlyPlatform ? l10n.sidebarScopeTitle : l10n.remoteWorkspace),
+              if (isRemoteOnlyPlatform)
+                Padding(
+                  padding: margin.copyWith(bottom: 16),
+                  child: Text(l10n.sidebarScopeHelp, style: Theme.of(context).textTheme.bodyMedium),
+                ),
               SheetGroup(
                 margin: margin,
                 children: [
                   _ChoiceRow(
                     icon: AppIcons.conversations,
                     title: l10n.remoteWorkspaceAllChats,
+                    subtitle: isRemoteOnlyPlatform ? l10n.sidebarAllChatsContext : null,
+                    subtitleMaxLines: isRemoteOnlyPlatform ? 8 : 1,
                     count: total,
                     selected: selected == null,
                     onTap: () => pick(null),
@@ -212,12 +227,14 @@ class _ChoiceRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.subtitle,
+    this.subtitleMaxLines = 1,
     this.onLongPress,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+  final int subtitleMaxLines;
   final int count;
   final bool selected;
   final VoidCallback onTap;
@@ -233,6 +250,7 @@ class _ChoiceRow extends StatelessWidget {
           icon: icon,
           title: title,
           subtitle: subtitle,
+          subtitleMaxLines: subtitleMaxLines,
           meta: count == 0 ? null : '$count',
           // The ✓'s ink ends on the edge 「管理工作区」's › ends on.
           trailing: RowCheck(visible: selected),

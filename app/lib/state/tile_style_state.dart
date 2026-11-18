@@ -13,13 +13,31 @@ enum TileStyle {
   geometric,
 
   /// Glass gradient: the painted glass set, turned to the accent's hue.
-  glassy;
+  glassy,
+
+  /// Soft 3D clay, painted like [glassy] and turned to the accent's hue.
+  clay,
+
+  /// Layered paper cut, painted like [glassy].
+  paper,
+
+  /// 16-bit pixel art, painted like [glassy].
+  pixel;
+
+  /// Drawn from a painted set (`assets/tiles/<name>/`), not vectors.
+  bool get painted => switch (this) {
+    duotone || geometric => false,
+    glassy || clay || paper || pixel => true,
+  };
 
   /// Name in the picker.
   String get label => switch (this) {
     duotone => appL10n.stateTileDuotone,
     geometric => appL10n.stateTileGeometric,
     glassy => appL10n.stateTileGlassy,
+    clay => appL10n.stateTileClay,
+    paper => appL10n.stateTilePaper,
+    pixel => appL10n.stateTilePixel,
   };
 
   static const fallback = TileStyle.duotone;

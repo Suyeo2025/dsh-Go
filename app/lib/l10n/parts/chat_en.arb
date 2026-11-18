@@ -52,6 +52,7 @@
   "chatDisconnected": "Disconnected",
   "chatReconnecting": "Reconnecting",
   "chatGenerating": "Generating",
+  "chatJobsRunningCount": "{count, plural, =1{1 background job running} other{{count} background jobs running}}",
   "chatGoToSettings": "Open settings",
   "chatListeningEllipsis": "Listening…",
   "chatTranscribingEllipsis": "Transcribing…",

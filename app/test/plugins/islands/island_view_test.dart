@@ -135,6 +135,21 @@ void main() {
     expect(_host.snapshot(allowHost: (_) => true).canOpen(_models), isTrue);
   });
 
+  _testIsland('an empty message after ready shows the Web fallback', (tester) async {
+    await tester.pumpWidget(_app(IslandView(spec: _models, fallback: _fallback)));
+    await _settle(tester);
+    await _page.finish();
+    await _settle(tester);
+    _page.post('{"t":"ready","slot":"settings.section","found":1}');
+    await _settle(tester);
+    expect(find.text('在网页版打开'), findsNothing);
+
+    _page.post('{"t":"empty","slot":"settings.section","code":"empty","detail":"no-visible-content"}');
+    await _settle(tester);
+    expect(find.text('在网页版打开'), findsOneWidget);
+    expect(_host.live, isEmpty);
+  });
+
   _testIsland('no ready in time falls back; so does a failed load', (tester) async {
     await tester.pumpWidget(_app(IslandView(spec: _models, fallback: _fallback)));
     await _settle(tester);

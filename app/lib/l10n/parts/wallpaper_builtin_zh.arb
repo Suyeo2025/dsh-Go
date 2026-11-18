@@ -1,0 +1,12 @@
+{
+  "wallpaperBuiltin": "内置壁纸",
+  "@wallpaperBuiltin": {"description": "壁纸设置里随 App 附带的几张壁纸那一行的标题。"},
+  "wallpaperBuiltinMistSea": "晨雾",
+  "@wallpaperBuiltinMistSea": {"description": "内置壁纸：清晨薄雾里的海面。"},
+  "wallpaperBuiltinDeepOcean": "深海",
+  "@wallpaperBuiltinDeepOcean": {"description": "内置壁纸：夜里的深海与鲸影。"},
+  "wallpaperBuiltinLiquidGlass": "流光",
+  "@wallpaperBuiltinLiquidGlass": {"description": "内置壁纸：抽象的流动玻璃。"},
+  "wallpaperBuiltinAurora": "极光",
+  "@wallpaperBuiltinAurora": {"description": "内置壁纸：夜海上的极光。"}
+}

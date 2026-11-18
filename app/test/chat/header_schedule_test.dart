@@ -74,6 +74,8 @@ List<Override> _overrides(DshClient client, _Schedules schedules) => [
   activeConnectionProvider.overrideWithValue(AsyncData(fakeHost(client))),
   sessionsProvider.overrideWith(FakeSessions.new),
   currentSessionProvider.overrideWith(() => FixedSession('s1')),
+  // The header's jobs capsule streams `job/list`; no host answers here.
+  jobsProvider.overrideWith((ref, id) => const Stream.empty()),
   modelCatalogProvider.overrideWith((ref) async => testCatalog),
   sessionSchedulesProvider.overrideWith((ref, id) => schedules.read()),
   scheduleClockProvider.overrideWithValue(() => _now),

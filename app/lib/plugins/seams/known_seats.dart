@@ -58,7 +58,7 @@ class KnownPluginSeats {
   final List<String> elsewhere;
 }
 
-/// Checked against DSH 0.2.1-rc.5.
+/// Checked against DSH 0.2.2-rc.3.
 const Map<String, KnownPluginSeats> knownPluginSeats = {
   // lib/client.js: settings.section `xmanrui-dsh-im` (t("IM机器人")); its
   // `main` panel is only listed in the sidebar when the person turns that

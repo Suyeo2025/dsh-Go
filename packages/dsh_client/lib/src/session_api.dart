@@ -542,12 +542,46 @@ class DshClient {
   }
 
   /// `session/attachment`: bytes of an image referenced by the session log.
-  Future<({ImageAttachment attachment, Uint8List bytes})> attachment(String sessionId, String attachmentId) async {
-    final value = asMapOrEmpty(
-      await rpc.call('session/attachment', {
-        'request': {'sessionId': sessionId, 'attachmentId': attachmentId},
-      }),
-    );
+  ///
+  /// The request shape changed with DSH 0.2.2: it takes the whole reference
+  /// and verifies it against the stored bytes, where 0.2.1 and earlier took
+  /// the id alone. One request carries both, so either Host answers it; a
+  /// Host that refuses the combined shape is asked again with the id alone.
+  Future<({ImageAttachment attachment, Uint8List bytes})> attachment(String sessionId, ImageAttachment ref) async {
+    final size = ref.bytes, width = ref.width, height = ref.height;
+    // What 0.2.2 validates. Null when this reference never carried the media
+    // type or dimensions it requires: then only the old shape can be asked.
+    final full = ref.attachmentId.isEmpty || size == null || width == null || height == null
+        ? null
+        : <String, Object?>{
+            ...ref.raw,
+            'attachmentId': ref.attachmentId,
+            'mediaType': ref.mediaType,
+            'bytes': size,
+            'width': width,
+            'height': height,
+            if (ref.name != null) 'name': ref.name,
+          };
+    Future<Object?> ask({required bool withRef}) => rpc.call('session/attachment', {
+      'request': {
+        'sessionId': sessionId,
+        'attachmentId': ref.attachmentId,
+        if (withRef) 'attachment': full,
+      },
+    });
+    Object? answer;
+    if (full == null) {
+      answer = await ask(withRef: false);
+    } else {
+      try {
+        answer = await ask(withRef: true);
+      } on DshRemoteException catch (error) {
+        // A Host whose schema predates the combined shape.
+        if (error.code != 'gateway/input-invalid') rethrow;
+        answer = await ask(withRef: false);
+      }
+    }
+    final value = asMapOrEmpty(answer);
     return (
       attachment: ImageAttachment.fromJson(value['attachment']),
       bytes: base64Decode(asString(value['data']) ?? ''),

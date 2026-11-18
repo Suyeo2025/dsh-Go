@@ -2131,6 +2131,14 @@
   "chatDisconnected": "连接已断开",
   "chatReconnecting": "重新连接中",
   "chatGenerating": "生成中",
+  "chatJobsRunningCount": "{count} 个后台任务运行中",
+  "@chatJobsRunningCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "chatGoToSettings": "去设置",
   "chatListeningEllipsis": "正在聆听…",
   "chatTranscribingEllipsis": "正在转写…",
@@ -4575,6 +4583,16 @@
   "fileImageName": "图片",
   "fileSharedText": "分享的文字.txt",
   "fileChatFallback": "对话",
+  "folderSyncLocalPending": "对话分类暂存本机，连接后将检查此主机是否支持共享同步。",
+  "folderSyncLocal": "此主机暂不支持共享对话分类，修改仅保存在本机。",
+  "folderSyncChecking": "正在检查共享对话分类…",
+  "folderSyncShared": "对话分类通过此主机同步。",
+  "folderSyncOffline": "连接断开时，对话分类仅供查看。重新连接后可修改。",
+  "folderSyncForbidden": "当前连接无权访问共享对话分类，请以主机所有者身份连接。",
+  "folderSyncConflict": "其他设备修改了对话分类，已刷新为最新版本，请重新操作。",
+  "folderSyncIdentityChanged": "连接到了另一台主机，现显示其对话分类；未再次导入原有分类。",
+  "folderSyncFailed": "对话分类同步失败，已保留原有数据。请重试以读取主机版本。",
+  "folderSyncRetry": "重试同步",
   "fontTitle": "字体",
   "fontSystem": "系统默认",
   "fontWenKai": "霞鹜文楷",
@@ -5601,6 +5619,26 @@
     }
   },
   "nearbyChange": "更换",
+  "directPasteLaunchLink": "粘贴启动链接",
+  "@directPasteLaunchLink": {
+    "description": "用户主动点击后粘贴 DSH 启动链接。"
+  },
+  "directClipboardEmpty": "剪贴板里没有内容。",
+  "@directClipboardEmpty": {
+    "description": "用户请求粘贴但剪贴板为空时显示。"
+  },
+  "directClipboardInvalid": "剪贴板里没有有效的 DSH 启动链接。",
+  "@directClipboardInvalid": {
+    "description": "剪贴板内容不是 DSH 启动链接时显示。"
+  },
+  "directClipboardUnavailable": "无法读取剪贴板，请手动填写网址和 token。",
+  "@directClipboardUnavailable": {
+    "description": "剪贴板无法读取时显示。"
+  },
+  "directHttpWarning": "HTTP 连接未加密。仅在可信的本地网络中使用；仍可保存。",
+  "@directHttpWarning": {
+    "description": "非本地 HTTP 主机的非阻断提示；仍允许保存。"
+  },
   "performanceTitle": "性能",
   "performanceAuto": "自动",
   "performanceFull": "完整",
@@ -7821,14 +7859,60 @@
       }
     }
   },
+  "polishIosSaveToFiles": "存到「文件」App",
+  "polishIosSaveToFilesHint": "存进「文件」App › DSH Go",
+  "polishIosSavedToFiles": "已保存到「文件」App › DSH Go › {name}",
+  "@polishIosSavedToFiles": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyIosSection": "此设备",
+  "@privacyIosSection": {
+    "description": "设备本地 iOS 隐私设置分组"
+  },
+  "privacyIosBackgroundMask": "切换应用时隐藏内容",
+  "@privacyIosBackgroundMask": {
+    "description": "在 iOS 应用切换器中显示隐私遮罩"
+  },
+  "privacyIosBackgroundMaskHint": "在应用切换器中遮住屏幕内容",
+  "@privacyIosBackgroundMaskHint": {
+    "description": "iOS 应用切换器隐私遮罩的说明"
+  },
+  "privacyIosHideTitles": "隐藏其他会话标题",
+  "@privacyIosHideTitles": {
+    "description": "隐藏当前打开会话以外的标题"
+  },
+  "privacyIosHideTitlesHint": "会话列表中隐藏当前会话以外的标题",
+  "@privacyIosHideTitlesHint": {
+    "description": "iOS 会话标题隐私说明"
+  },
+  "privacyIosAppLock": "打开应用时需要验证",
+  "@privacyIosAppLock": {
+    "description": "打开应用时要求设备验证"
+  },
+  "privacyIosAppLockHint": "打开应用或离开一分钟后返回时验证",
+  "@privacyIosAppLockHint": {
+    "description": "iOS 应用锁行为说明"
+  },
+  "privacyIosAppLockUnavailable": "请先为设备设置密码，再使用应用锁",
+  "@privacyIosAppLockUnavailable": {
+    "description": "设备验证不可用时显示"
+  },
+  "privacyIosUnlock": "解锁 DSH Go",
+  "@privacyIosUnlock": {
+    "description": "应用锁验证按钮文案"
+  },
   "pushTitle": "推送通知",
-  "pushDescription": "App 在后台或没打开时，由你服务器上的推送服务（DSH Watch bridge）提醒你：回复完成、等你审批、等你回答。点通知会打开对应的对话。",
+  "pushDescription": "先在服务器运行 dsh-watch-bridge 并配对；随后可接收回复、审批和问题提醒，Live Activity 也能远程更新。点通知打开对应对话。",
   "pushBridgeLabel": "推送服务地址",
   "pushBridgeHint": "watch.example.com",
   "pushHostLabel": "主机",
   "pushNoDirectHost": "先在「远程主机」里添加并连接一台直连主机。",
   "pushEnable": "开启推送",
-  "pushEnableFooter": "开启时，这台手机用已登录的 DSH 会话向推送服务证明是你本人；推送服务只校验这一次，不保存它。审批不会在通知里直接放行，要打开 App 在对话里处理。",
+  "pushEnableFooter": "这台手机用已登录的 DSH 会话证明是你本人；推送服务只校验一次，不会保存会话。解锁后，普通审批可在通知里允许或拒绝；高风险审批需打开 App 处理。",
   "pushUseLink": "改用配对链接",
   "pushLinkTitle": "粘贴配对链接",
   "pushLinkHint": "在服务器上运行 dsh-watch-bridge pair，把它输出的 dshwatch://pair… 链接粘贴到这里。",
@@ -9774,6 +9858,73 @@
       }
     }
   },
+  "sidebarClassificationChatCount": "{value}，对话分类，{count} 个对话",
+  "@sidebarClassificationChatCount": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sidebarClassifications": "对话分类",
+  "sidebarUnclassifiedChats": "未分类对话",
+  "sidebarClassificationsScoped": "此工作区内的对话分类",
+  "sidebarScopeTitle": "浏览范围",
+  "sidebarWorkspaceScope": "工作区：{value}",
+  "@sidebarWorkspaceScope": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarScopeSemantics": "浏览范围：{value}，选择范围",
+  "@sidebarScopeSemantics": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarScopeHelp": "选择工作区：仅看其中的对话，新对话也在这里创建。已有对话和工作目录不变。",
+  "sidebarAllChatsContext": "新对话使用此主机默认工作位置",
+  "sidebarManualSortHelp": "手动排序只调整此工作区内未分类对话的顺序；分类内的对话仍按最近更新排列。",
+  "sidebarNewClassification": "新建分类",
+  "sidebarManageClassifications": "管理分类",
+  "sidebarEditClassification": "编辑分类",
+  "sidebarDeleteClassification": "删除分类",
+  "sidebarClassificationNameExists": "已有同名分类",
+  "sidebarAssignClassification": "移入分类",
+  "sidebarClassificationAction": "归类",
+  "sidebarRemoveClassification": "取消归类",
+  "sidebarClassificationKey": "定位对话分类：{value}",
+  "@sidebarClassificationKey": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarClassificationDeleted": "已删除分类“{value}”",
+  "@sidebarClassificationDeleted": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarClassificationAssigned": "已移入分类“{value}”",
+  "@sidebarClassificationAssigned": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarClassificationUnassigned": "已取消归类",
   "smIpadOutline": "侧栏大纲",
   "smIpadHappeningCount": "正在发生，{n} 个",
   "@smIpadHappeningCount": {
@@ -10255,6 +10406,9 @@
   "stateTileDuotone": "扁平双色",
   "stateTileGeometric": "极简几何",
   "stateTileGlassy": "玻璃渐变",
+  "stateTileClay": "立体黏土",
+  "stateTilePaper": "纸艺",
+  "stateTilePixel": "像素",
   "stateUiNative": "原生",
   "stateDefaultWorkspace": "默认工作区",
   "stateDiagnosticsSaved": "已存到 {where}",
@@ -11570,7 +11724,7 @@
   "viewEmptyConnecting": "正在连接引擎…",
   "viewEmptyDisconnected": "引擎未连接",
   "viewEmptyReconnect": "重新连接",
-  "viewEmptyWorkspace": "在「{value}」中",
+  "viewEmptyWorkspace": "工作区：{value}",
   "@viewEmptyWorkspace": {
     "placeholders": {
       "value": {
@@ -11579,6 +11733,18 @@
     }
   },
   "viewEmptySwitchWorkspace": "切换工作区",
+  "viewEmptyChatFolder": "对话分类：{name}",
+  "@viewEmptyChatFolder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewEmptyChatFolderNone": "对话分类：未分类",
+  "viewEmptyChatFolderTitle": "对话分类",
+  "viewEmptyChatFolderHelp": "选择侧边栏中的对话分类，不会改变工作区或移动文件。",
+  "viewEmptyChatFolderUnfiled": "未分类",
   "viewScheduleTitle": "自动化任务",
   "viewScheduleRefreshFailed": "没能刷新",
   "viewScheduleNone": "没有进行中的任务",
@@ -12411,6 +12577,26 @@
   "wallpaperSampleNote": "傍晚降温明显，带一件薄外套。",
   "wallpaperSampleTool": "查了 3 个天气来源",
   "searchKwWallpaper": "背景,背景图,聊天背景,自定义背景,换背景,模糊,壁纸图片",
+  "wallpaperBuiltin": "内置壁纸",
+  "@wallpaperBuiltin": {
+    "description": "壁纸设置里随 App 附带的几张壁纸那一行的标题。"
+  },
+  "wallpaperBuiltinMistSea": "晨雾",
+  "@wallpaperBuiltinMistSea": {
+    "description": "内置壁纸：清晨薄雾里的海面。"
+  },
+  "wallpaperBuiltinDeepOcean": "深海",
+  "@wallpaperBuiltinDeepOcean": {
+    "description": "内置壁纸：夜里的深海与鲸影。"
+  },
+  "wallpaperBuiltinLiquidGlass": "流光",
+  "@wallpaperBuiltinLiquidGlass": {
+    "description": "内置壁纸：抽象的流动玻璃。"
+  },
+  "wallpaperBuiltinAurora": "极光",
+  "@wallpaperBuiltinAurora": {
+    "description": "内置壁纸：夜海上的极光。"
+  },
   "webTitle": "DSH 网页版",
   "webSshAppOnly": "经 SSH 隧道的地址只能在 App 内打开",
   "webRelayUnavailable": "经 DSH Remote 中转时打不开网页版，请在那台电脑上打开",

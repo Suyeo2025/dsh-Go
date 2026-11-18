@@ -77,10 +77,18 @@ final _secret = RegExp(
 /// What an island page says about itself (no text leaves the page but its
 /// length and these flags).
 const _probeJs = '''JSON.stringify((function () {
-  var b = document.body, t = b ? (b.innerText || '') : '';
+  var area = document.querySelector('[data-dsh-go-island~="shown"]');
+  var t = area ? (area.innerText || '') : '';
+  var visibleChildren = 0;
+  if (area) Array.prototype.forEach.call(area.querySelectorAll('*'), function (e) {
+    var style = getComputedStyle(e), r = e.getBoundingClientRect();
+    if (style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) !== 0 &&
+        r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight) visibleChildren++;
+  });
   return {
     path: location.pathname,
     text: t.trim().length,
+    visibleChildren: visibleChildren,
     password: !!document.querySelector('input[type=password]'),
     signIn: /(登录|sign in|log in|launch token|访问令牌)/i.test(t) && t.length < 600,
     secret: SECRET.test(t),
@@ -606,6 +614,7 @@ class _Run {
   /// One seat at page size. True when its 「在网页版打开」 was followed.
   Future<bool> checkSeat(String name, SeatRequest request, {required bool openWeb}) async {
     await home();
+    final seatClock = Stopwatch()..start();
     unawaited(rootNav().push(PluginSeatPage.route(title: name, request: request)));
     await frames(1500);
     final plan = container.read(seatPlanProvider(request)).visible;
@@ -632,6 +641,8 @@ class _Run {
       final h = islands[island.key];
       entry['phases'] = phases[island.key] ?? const [];
       entry['readyMs'] = h?.readyAfter?.inMilliseconds;
+      entry['readyBudgetMs'] = (h?.recipe?.ready ?? IslandTiming.ready).inMilliseconds;
+      entry['islandElapsedMs'] = h?.clock.elapsedMilliseconds;
       if (h != null && h.phase == IslandPhase.ready) {
         outcome = 'island';
         final probe = await _probe(h);
@@ -644,15 +655,34 @@ class _Run {
         }
         if (probe is Map) {
           private = probe['secret'] == true;
-          if (probe['text'] == 0) problem(name, 'island ready but its page has no text: white screen?');
+          if (probe['text'] == 0 && probe['visibleChildren'] == 0) {
+            await frames(1800); // the runtime's post-ready blank guard fires within 3 s
+            entry['islandElapsedMs'] = h.clock.elapsedMilliseconds;
+            if (h.phase == IslandPhase.failed && h.failure == IslandFailure.empty) {
+              outcome = 'webFallback';
+              entry['failure'] = h.failure?.name;
+              entry['failureDetail'] = h.failureDetail;
+            } else {
+              problem(name, 'island ready but target has no visible text or sized children');
+            }
+          }
           if (probe['signIn'] == true) problem(name, 'island shows a sign-in page: session cookie not in WKWebView?');
         }
       } else {
-        outcome = find.byType(SeatWebLink).evaluate().isNotEmpty ? 'webFallback' : 'islandNotReady';
+        outcome = h?.failure == IslandFailure.absent
+            ? 'absent'
+            : find.byType(SeatWebLink).evaluate().isNotEmpty
+            ? 'webFallback'
+            : 'islandNotReady';
         entry['failure'] = h?.failure?.name;
+        entry['failureDetail'] = h?.failureDetail;
       }
     }
     entry['outcome'] = outcome;
+    if (outcome == 'webFallback' && find.byType(SeatWebLink).evaluate().isNotEmpty) {
+      entry['webFallbackMs'] = seatClock.elapsedMilliseconds;
+    }
+    entry['drift'] = plan.firstOrNull?.mode == SeatMode.island && outcome != 'island' && entry['failure'] != 'absent';
     entry['shot'] = await shot('seat-$name', private: private);
     var followed = false;
     final open = find.text(appL10n.commonOpenInWeb);
@@ -689,11 +719,17 @@ class _Run {
     } catch (_) {}
     await const FlutterSecureStorage().deleteAll();
     await (await SharedPreferences.getInstance()).clear();
+    final drift = [
+      for (final seat in seats)
+        if (seat['drift'] == true)
+          {'seat': seat['seat'], 'failure': seat['failure'] ?? seat['outcome'], 'detail': seat['failureDetail']},
+    ];
     final report = {
       'device': device,
       'link': link,
       'maxIslands': maxIslands,
       'seats': seats,
+      'drift': drift,
       'webPlaces': places,
       'ui': ui,
       'problems': problems,
@@ -704,6 +740,13 @@ class _Run {
     }
     binding.reportData = null;
     debugPrint('SMOKE_REPORT_WRITTEN');
+    if (drift.isEmpty) {
+      debugPrint('ISLANDS_DRIFT none');
+    } else {
+      for (final item in drift) {
+        debugPrint('ISLANDS_DRIFT seat=${item['seat']} failure=${item['failure']} detail=${item['detail'] ?? ''}');
+      }
+    }
     debugPrint('ISLANDS_RESULT seats=${seats.length} problems=${problems.length}');
     await Future<void>.delayed(const Duration(seconds: 4));
   }

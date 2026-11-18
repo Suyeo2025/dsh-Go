@@ -42,6 +42,7 @@ export 'src/session_api.dart';
 export 'src/session_deletion_api.dart';
 export 'src/session_activation.dart';
 export 'src/session_export.dart';
+export 'src/session_folders_api.dart';
 export 'src/speech_api.dart';
 export 'src/subscriptions_api.dart';
 export 'src/terminal_api.dart';

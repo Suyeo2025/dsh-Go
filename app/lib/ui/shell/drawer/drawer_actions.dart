@@ -12,11 +12,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
 import '../../../state/connection_state.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/read_list_identity.dart';
 import '../../../state/sessions_state.dart';
+import '../../../state/session_folder_sync.dart';
 import '../../../state/workspaces_state.dart';
 import '../../workspace/workspace_actions.dart' show addWorkspace;
 import 'folder_sheets.dart';
@@ -58,64 +60,150 @@ Future<void> openDrawerViewOptions(BuildContext context, WidgetRef ref, {VoidCal
   }
 }
 
-/// 新建文件夹, filing [sessionIds] in it. Returns the new folder's id.
-Future<String?> createFolderFlow(BuildContext context, WidgetRef ref, {List<String> sessionIds = const []}) async {
+// The lease spans editor/sheet waits and Undo. Returning to a host cannot
+// revive a gesture retired by a different owner/client/generation.
+Future<T?> _folderAction<T>(
+  BuildContext context,
+  WidgetRef ref,
+  Future<T?> Function(bool Function() owned) action,
+) async {
   final container = ProviderScope.containerOf(context, listen: false);
-  final owner = container.read(activeHostProvider);
+  final host = container.read(activeHostProvider);
+  bool isLocal(FolderSyncMode mode) => mode == FolderSyncMode.local || mode == FolderSyncMode.localUnchecked;
+  final local = isLocal(container.read(drawerViewProvider).folderSyncMode);
+  final live = local ? null : container.read(readListLiveConnectionProvider);
+  final identity = local ? null : container.read(readListIdentityProvider);
+  final generation = live?.client.mux.generation;
+  final ready = live?.client.mux.lastReadyGenerationNumber;
   var retired = false;
-  final subscription = container.listen(activeHostProvider, (_, next) {
-    if (next != owner) retired = true;
+  final hosts = container.listen(activeHostProvider, (_, next) {
+    if (next != host) retired = true;
   });
-  bool owned() => !retired && !subscription.closed;
+  final modes = container.listen(drawerViewProvider.select((v) => v.folderSyncMode), (_, next) {
+    if (local && !isLocal(next)) retired = true;
+  });
+  final clients = local
+      ? null
+      : container.listen(readListLiveConnectionProvider, (_, next) {
+          if (!identical(next, live)) retired = true;
+        });
+  final owners = local
+      ? null
+      : container.listen(readListIdentityProvider, (_, next) {
+          if (next != identity) retired = true;
+        });
+  bool owned() =>
+      !retired &&
+      !hosts.closed &&
+      !modes.closed &&
+      !(clients?.closed ?? false) &&
+      !(owners?.closed ?? false) &&
+      identical(live?.client.mux.generation, generation) &&
+      live?.client.mux.lastReadyGenerationNumber == ready;
   try {
-    final view = ref.read(drawerViewProvider.notifier);
-    final draft = await showFolderEditor(context, takenNames: ref.read(drawerViewProvider).folders.map((f) => f.name));
-    if (!context.mounted || draft == null || !owned()) return null;
-    return await view.createFolder(
-      draft.name,
-      tint: draft.tint,
-      emoji: draft.emoji,
-      sessionIds: sessionIds,
-      isCurrent: owned,
-    );
+    return await action(owned);
+  } on FolderSyncFailure catch (error) {
+    if (owned() && context.mounted && error.code != 'retired') {
+      _toast(ScaffoldMessenger.maybeOf(context), folderSyncErrorText(error.code));
+    }
+    return null;
   } finally {
-    subscription.close();
+    hosts.close();
+    modes.close();
+    clients?.close();
+    owners?.close();
   }
 }
 
-/// 编辑 a folder's name and mark.
-Future<void> editFolderFlow(BuildContext context, WidgetRef ref, DrawerFolder folder) async {
-  final view = ref.read(drawerViewProvider.notifier);
-  final draft = await showFolderEditor(
-    context,
-    initial: folder,
-    takenNames: ref.read(drawerViewProvider).folders.where((f) => f.id != folder.id).map((f) => f.name),
+Future<void> _folderUndo(BuildContext context, String text, bool Function() owned, Future<void> Function() undo) async {
+  if (!context.mounted || !owned()) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  Future<void>? restoring;
+  messenger.hideCurrentSnackBar();
+  final notice = messenger.showSnackBar(
+    SnackBar(
+      content: Text(text),
+      persist: false,
+      action: SnackBarAction(
+        label: appL10n.shellUndo,
+        onPressed: () {
+          if (owned()) {
+            restoring = undo().catchError((Object error) {
+              if (owned() && context.mounted) {
+                _toast(messenger, folderSyncErrorText(error is FolderSyncFailure ? error.code : null));
+              }
+            });
+          }
+        },
+      ),
+    ),
   );
-  if (draft == null) return;
-  await view.updateFolder(folder.id, name: draft.name, tint: () => draft.tint, emoji: () => draft.emoji);
+  await notice.closed;
+  await restoring;
 }
 
-/// Long press on a folder: start a chat, edit, or delete the folder.
-/// Deleting keeps its conversations; undo puts the folder back.
+/// Creates a classification, without creating a directory or changing cwd.
+Future<String?> createFolderFlow(
+  BuildContext context,
+  WidgetRef ref, {
+  List<String> sessionIds = const [],
+}) => _folderAction<String>(context, ref, (owned) async {
+  final view = ref.read(drawerViewProvider.notifier);
+  if (!ref.read(drawerViewProvider).foldersWritable) throw const FolderSyncFailure('offline');
+  final draft = await showFolderEditor(context, takenNames: ref.read(drawerViewProvider).folders.map((f) => f.name));
+  if (!context.mounted || draft == null || !owned()) return null;
+  return view.createFolder(draft.name, tint: draft.tint, emoji: draft.emoji, sessionIds: sessionIds, isCurrent: owned);
+});
+
+Future<void> editFolderFlow(BuildContext context, WidgetRef ref, DrawerFolder folder) async {
+  await _folderAction<void>(context, ref, (owned) async {
+    final view = ref.read(drawerViewProvider.notifier);
+    if (!ref.read(drawerViewProvider).foldersWritable) throw const FolderSyncFailure('offline');
+    var baseline = folder;
+    await showFolderEditor(
+      context,
+      initial: folder,
+      takenNames: ref.read(drawerViewProvider).folders.where((f) => f.id != folder.id).map((f) => f.name),
+      onSave: (draft) async {
+        if (!owned()) throw const FolderSyncFailure('retired');
+        try {
+          // Only intentionally edited fields are commands. A rename must not
+          // clear a tint hidden behind an emoji, or undo another end's mark.
+          if (draft.name == folder.name && draft.tint == folder.tint && draft.emoji == folder.emoji) return;
+          await view.updateFolder(
+            folder.id,
+            name: draft.name == folder.name ? null : draft.name,
+            tint: draft.tint == folder.tint ? null : () => draft.tint,
+            emoji: draft.emoji == folder.emoji ? null : () => draft.emoji,
+            expected: baseline,
+            isCurrent: owned,
+          );
+        } on FolderSyncFailure catch (error) {
+          if (owned() && error.code == 'session-folders/conflict') {
+            // Keep the editor/draft open. A second explicit Save acknowledges
+            // the refreshed metadata; there is never an automatic replay.
+            baseline = ref.read(drawerViewProvider).byId(folder.id) ?? baseline;
+          }
+          rethrow;
+        }
+      },
+    );
+  });
+}
+
 Future<void> folderActionsFlow(
   BuildContext context,
   WidgetRef ref,
   DrawerFolder folder, {
   VoidCallback? onNewChat,
 }) async {
-  final container = ProviderScope.containerOf(context, listen: false);
-  final owner = container.read(activeHostProvider);
-  var retired = false;
-  final subscription = container.listen(activeHostProvider, (_, next) {
-    if (next != owner) retired = true;
-  });
-  bool owned() => !retired && !subscription.closed;
-  Future<void>? undo;
-  try {
+  await _folderAction<void>(context, ref, (owned) async {
     final action = await showFolderActionSheet(context, folder);
     if (!context.mounted || action == null || !owned()) return;
     switch (action) {
       case FolderAction.newChat:
+        if (!ref.read(drawerViewProvider).foldersWritable) throw const FolderSyncFailure('offline');
         if (ref.read(drawerViewProvider).byId(folder.id) == null) return;
         ref.read(currentSessionProvider.notifier).select(null);
         ref.read(pendingSessionFolderProvider.notifier).select(folder.id);
@@ -123,77 +211,69 @@ Future<void> folderActionsFlow(
       case FolderAction.edit:
         await editFolderFlow(context, ref, folder);
       case FolderAction.delete:
-        final messenger = ScaffoldMessenger.maybeOf(context);
         final view = ref.read(drawerViewProvider.notifier);
         final removed = await view.deleteFolder(folder.id, isCurrent: owned);
-        if (removed == null || !owned() || messenger == null || !messenger.mounted) return;
-        messenger.hideCurrentSnackBar();
-        final notice = messenger.showSnackBar(
-          SnackBar(
-            content: Text(appL10n.shellFolderDeleted(folder.name)),
-            persist: false,
-            action: SnackBarAction(
-              label: appL10n.shellUndo,
-              onPressed: () {
-                if (!owned()) return;
-                undo = view.restoreFolder(removed.$1, removed.$2, isCurrent: owned);
-              },
-            ),
-          ),
+        if (removed == null || !context.mounted || !owned()) return;
+        await _folderUndo(
+          context,
+          isRemoteOnlyPlatform
+              ? appL10n.sidebarClassificationDeleted(folder.name)
+              : appL10n.shellFolderDeleted(folder.name),
+          owned,
+          () => view.restoreFolder(removed.$1, removed.$2, isCurrent: owned),
         );
-        await notice.closed;
-        // Keep the lease through restore's own await, even if the action closes
-        // its Snackbar first. Container disposal closes the subscription itself.
-        await undo;
     }
-  } finally {
-    subscription.close();
-  }
+  });
 }
 
-/// 移到文件夹 for [ids] (one row, or the multi-select). Ends multi-select
-/// once something moved.
 Future<void> moveToFolderFlow(BuildContext context, WidgetRef ref, List<String> ids) async {
   if (ids.isEmpty) return;
-  final view = ref.read(drawerViewProvider);
-  final viewNotifier = ref.read(drawerViewProvider.notifier);
-  final selection = ref.read(drawerSelectionProvider.notifier);
-  final folderOf = view.folderOf;
-  final homes = {for (final id in ids) folderOf[id]};
-  final listed = {for (final s in ref.read(drawerScopeProvider)?.sessions ?? const <SessionSummary>[]) s.sessionId};
-  final pick = await showMoveToFolderSheet(
-    context,
-    folders: view.folders,
-    counts: {for (final f in view.folders) f.id: f.sessionIds.where(listed.contains).length},
-    currentFolder: homes.length == 1 ? homes.first : null,
-    anyFiled: homes.any((h) => h != null),
-  );
-  if (!context.mounted || pick == null) return;
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  String? target;
-  switch (pick) {
-    case PickFolder(:final folderId):
-      target = folderId;
-    case PickNoFolder():
-      target = null;
-    case PickNewFolder():
-      // The editor files them; undo takes them back out (the folder stays).
-      final before = {for (final id in ids) id: folderOf[id]};
-      final id = await createFolderFlow(context, ref, sessionIds: ids);
-      if (id == null) return;
-      selection.end();
-      final name = ref.read(drawerViewProvider).byId(id)?.name ?? '';
-      _toast(messenger, appL10n.shellMovedToFolder(name), onUndo: () => viewNotifier.restoreAssignments(before));
-      return;
-  }
-  final previous = await viewNotifier.moveSessions(ids, target);
-  selection.end();
-  final name = target == null ? null : ref.read(drawerViewProvider).byId(target)?.name;
-  _toast(
-    messenger,
-    name == null ? appL10n.shellMovedOutOfFolder : appL10n.shellMovedToFolder(name),
-    onUndo: () => viewNotifier.restoreAssignments(previous),
-  );
+  await _folderAction<void>(context, ref, (owned) async {
+    final view = ref.read(drawerViewProvider);
+    if (!view.foldersWritable) throw const FolderSyncFailure('offline');
+    final notifier = ref.read(drawerViewProvider.notifier);
+    final selection = ref.read(drawerSelectionProvider.notifier);
+    final before = {for (final id in ids) id: view.folderOf[id]};
+    final homes = before.values.toSet();
+    final listed = {for (final s in ref.read(drawerScopeProvider)?.sessions ?? const <SessionSummary>[]) s.sessionId};
+    final pick = await showMoveToFolderSheet(
+      context,
+      folders: view.folders,
+      counts: {for (final f in view.folders) f.id: f.sessionIds.where(listed.contains).length},
+      currentFolder: homes.length == 1 ? homes.first : null,
+      anyFiled: homes.any((h) => h != null),
+    );
+    if (!context.mounted || pick == null || !owned()) return;
+    final String? target;
+    final Map<String, String?> previous;
+    switch (pick) {
+      case PickNewFolder():
+        target = await createFolderFlow(context, ref, sessionIds: ids);
+        if (target == null || !owned()) return;
+        previous = before;
+      case PickFolder(:final folderId):
+        target = folderId;
+        previous = await notifier.moveSessions(ids, target, isCurrent: owned);
+      case PickNoFolder():
+        target = null;
+        previous = await notifier.moveSessions(ids, null, isCurrent: owned);
+    }
+    if (!owned() || !context.mounted) return;
+    selection.end();
+    final name = ref.read(drawerViewProvider).byId(target)?.name;
+    await _folderUndo(
+      context,
+      isRemoteOnlyPlatform
+          ? name == null
+                ? appL10n.sidebarClassificationUnassigned
+                : appL10n.sidebarClassificationAssigned(name)
+          : name == null
+          ? appL10n.shellMovedOutOfFolder
+          : appL10n.shellMovedToFolder(name),
+      owned,
+      () => notifier.restoreAssignments(previous, isCurrent: owned),
+    );
+  });
 }
 
 /// Bulk 置顶: pins the chosen conversations, or unpins them when all are

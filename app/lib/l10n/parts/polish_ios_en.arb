@@ -1,0 +1,10 @@
+{
+  "polishIosSaveToFiles": "Save to Files",
+  "polishIosSaveToFilesHint": "Saved in Files › DSH Go",
+  "polishIosSavedToFiles": "Saved to Files › DSH Go › {name}",
+  "@polishIosSavedToFiles": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  }
+}

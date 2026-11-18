@@ -194,9 +194,9 @@ void main() {
   });
 
   group('recipes', () {
-    test('rc.5, and the bundle config card opens itself', () {
+    test('0.2.2-rc.3, and the bundle config card opens itself', () {
       final book = IslandRecipeBook.parse(File('assets/islands/recipes.json').readAsStringSync());
-      expect(book.release, '0.2.1-rc.5');
+      expect(book.release, '0.2.2-rc.3');
       expect(book.recipeFor(Slots.bundleConfig)!.expand, isTrue);
       expect(book.recipeFor(Slots.settingsSection)!.expand, isFalse);
     });

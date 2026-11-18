@@ -177,6 +177,13 @@ class _Tour {
     await frames(ms);
   }
 
+  Future<void> tapOnboarding(Finder f, [int ms = 1500]) async {
+    if (f.evaluate().isEmpty) throw StateError('not found: ${f.describeMatch(Plurality.zero)}');
+    await tester.ensureVisible(f.first);
+    await frames(300);
+    await tapAndSettle(f, ms);
+  }
+
   NavigatorState rootNav() => tester.state<NavigatorState>(find.byType(Navigator).first);
 
   Future<void> home() async {
@@ -467,21 +474,27 @@ class _Tour {
     await part('onboarding', () async {
       if (!await waitFor(find.byType(WelcomePage), seconds: 40)) throw StateError('no welcome page');
       await frames(1000);
+      final welcomeCta = find.descendant(of: find.byType(WelcomePage), matching: find.byType(FilledButton));
+      await tester.ensureVisible(welcomeCta.first);
+      await frames(300);
       await shot('onboarding-welcome', '首次引导：欢迎页');
-      await tapAndSettle(find.descendant(of: find.byType(WelcomePage), matching: find.byType(FilledButton)));
+      await tapOnboarding(welcomeCta);
+      final continueButton = find.byKey(const ValueKey('remote-only-continue'));
       await waitFor(find.byKey(const ValueKey('remote-only-google')));
+      await tester.ensureVisible(continueButton);
+      await frames(300);
       await shot('onboarding-connect', '首次引导：连接你的 DSH（Google / 直连 / 其他方式）');
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-continue')), 1500);
+      await tapOnboarding(continueButton, 1500);
       await waitFor(find.byKey(const ValueKey('direct-google')));
       await shot('onboarding-google-form', '首次引导：用 Google 登录（登录地址）');
       await back();
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-other')), 500);
+      await tapOnboarding(find.byKey(const ValueKey('remote-only-other')), 500);
       await shot('onboarding-other-selected', '首次引导：选中「其他方式」');
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-continue')), 2000);
+      await tapOnboarding(continueButton, 2000);
       await shot('onboarding-other-hosts', '首次引导：其他方式 → 远程主机列表（SSH / DSH Remote）');
       await back(1500);
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-direct')), 500);
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-continue')), 1500);
+      await tapOnboarding(find.byKey(const ValueKey('remote-only-direct')), 500);
+      await tapOnboarding(continueButton, 1500);
       await waitFor(find.byKey(const ValueKey('direct-url')));
       await shot('onboarding-direct-form', '首次引导：添加直连主机（空表单）');
       if (_url.isEmpty || _token.isEmpty) throw const _NotHere('no SMOKE_DIRECT_URL / TOKEN: offline tour');
@@ -491,7 +504,7 @@ class _Tour {
       await shot('onboarding-direct-filled-keyboard', '首次引导：直连表单已填写（令牌遮挡）+ 键盘');
       FocusManager.instance.primaryFocus?.unfocus();
       await frames(800);
-      await tapAndSettle(find.byKey(const ValueKey('direct-save')), 500);
+      await tapOnboarding(find.byKey(const ValueKey('direct-save')), 500);
       await shot('onboarding-direct-testing', '首次引导：保存时的连接测试进度');
       if (!await waitFor(find.byType(HomeShell), seconds: 60)) throw StateError('not home after saving');
       await frames(3000);
@@ -1343,10 +1356,9 @@ class _Tour {
     debugPrint('DRAWER_IOS ${jsonEncode(out)}');
   }
 
-  /// A test folder seeded in this throwaway simulator's own preferences (folders live on the
-  /// phone only; no UI, nothing sent to the host) with two existing conversations, then each
-  /// grouping: the folder block comes before the ordinary rows and its members aren't repeated
-  /// below. The folder is removed and the grouping restored afterwards.
+  /// Creates a test folder on the real host and assigns two existing conversations for this tour.
+  /// This syncs a test-only folder to the host; it is removed and the original grouping restored
+  /// afterwards. No conversation content is changed.
   Future<void> folderLayouts(Map<String, Object?> out) async {
     if (find.byType(SessionsDrawer).hitTestable().evaluate().isEmpty) await openDrawer();
     await frames(800);

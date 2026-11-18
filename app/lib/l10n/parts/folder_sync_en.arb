@@ -1,0 +1,12 @@
+{
+  "folderSyncLocalPending": "Chat folders are on this device for now. Connect to check whether this host supports sharing.",
+  "folderSyncLocal": "This host does not support shared chat folders yet. Changes stay on this device.",
+  "folderSyncChecking": "Checking shared chat folders…",
+  "folderSyncShared": "Chat folders sync through this host.",
+  "folderSyncOffline": "Chat folders are read-only while disconnected. Reconnect to make changes.",
+  "folderSyncForbidden": "This connection cannot access shared chat folders. Connect as the host owner.",
+  "folderSyncConflict": "Chat folders changed on another device. The latest version was loaded; please try your change again.",
+  "folderSyncIdentityChanged": "This is a different host. Its chat folders are shown; your previous folders were not imported again.",
+  "folderSyncFailed": "Chat folders could not be synced. Your saved folders were kept. Retry to load the host’s version.",
+  "folderSyncRetry": "Retry sync"
+}

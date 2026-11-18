@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dsh_client/dsh_client.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -260,10 +262,34 @@ class DeviceAttachmentPicker implements AttachmentPicker {
 
 final attachmentPickerProvider = Provider<AttachmentPicker>((ref) => const DeviceAttachmentPicker());
 
+/// Which image of which session [sessionImageProvider] reads.
+///
+/// The whole reference travels because DSH 0.2.2 validates it, but two refs
+/// to the same stored image are still one cache entry: the id is
+/// content-addressed, so the metadata beside it cannot differ.
+@immutable
+class SessionImageRef {
+  const SessionImageRef(this.sessionId, this.attachment);
+
+  final String sessionId;
+  final ImageAttachment attachment;
+
+  String get attachmentId => attachment.attachmentId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SessionImageRef && other.sessionId == sessionId && other.attachmentId == attachmentId;
+
+  @override
+  int get hashCode => Object.hash(sessionId, attachmentId);
+
+  @override
+  String toString() => 'SessionImageRef($sessionId, $attachmentId)';
+}
+
 /// Bytes of an image a session's log refers to (`session/attachment`), for
 /// thumbnails of sent messages. Dropped once no bubble shows it.
-final sessionImageProvider = FutureProvider.autoDispose.family<Uint8List, (String, String)>((ref, key) async {
-  final (sessionId, attachmentId) = key;
+final sessionImageProvider = FutureProvider.autoDispose.family<Uint8List, SessionImageRef>((ref, key) async {
   final client = ref.watch(activeConnectionProvider.select((c) => c.value?.client));
   if (client == null) throw StateError(appL10n.commonNotConnected);
   // Scrolling a bubble out and back shouldn't refetch; let it go a bit later.
@@ -272,5 +298,5 @@ final sessionImageProvider = FutureProvider.autoDispose.family<Uint8List, (Strin
   ref.onCancel(() => release = Timer(const Duration(seconds: 30), link.close));
   ref.onResume(() => release?.cancel());
   ref.onDispose(() => release?.cancel());
-  return (await client.attachment(sessionId, attachmentId)).bytes;
+  return (await client.attachment(key.sessionId, key.attachment)).bytes;
 });

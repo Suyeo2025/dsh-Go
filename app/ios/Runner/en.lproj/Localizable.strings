@@ -5,3 +5,6 @@
 "DG_DONE" = "A reply is done";
 "DG_FAILED" = "A reply stopped with an error";
 "DG_NOTICE" = "The push bridge needs attention on the server";
+"privacy.unlock" = "Unlock DSH Go";
+"privacy.cancel" = "Cancel";
+"privacy.authReason" = "Unlock DSH Go";

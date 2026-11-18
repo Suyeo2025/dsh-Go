@@ -214,7 +214,9 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
     final theme = Theme.of(context);
     final mono = AppType.mono(size: 15, color: theme.colorScheme.onSurface, height: 1.4);
     if (host == null) {
-      return [PhoneNote(icon: AppIcons.info, text: l10n.pushNoDirectHost, margin: const EdgeInsets.fromLTRB(16, 0, 16, 24))];
+      return [
+        PhoneNote(icon: AppIcons.info, text: l10n.pushNoDirectHost, margin: const EdgeInsets.fromLTRB(16, 0, 16, 24)),
+      ];
     }
     final busy = state.busy;
     return [

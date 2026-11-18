@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/engine_settings_state.dart';
+import '../../state/privacy_state.dart';
+import '../../platform/platform_caps.dart';
 import '../engine_settings/namespace_copy.dart';
 import '../engine_settings/schema_form.dart';
 import '../share_code/profile_share_sheet.dart';
@@ -29,6 +31,35 @@ class PrivacyPage extends ConsumerWidget {
     return AppPage.list(
       title: l10n.hubPrivacy,
       children: [
+        if (isRemoteOnlyPlatform) ...[
+          SettingsSection(
+            title: l10n.privacyIosSection,
+            children: [
+              SettingsSwitchTile(
+                title: l10n.privacyIosBackgroundMask,
+                subtitle: l10n.privacyIosBackgroundMaskHint,
+                value: ref.watch(privacyProvider.select((p) => p.backgroundMask)),
+                onChanged: ref.read(privacyProvider.notifier).setBackgroundMask,
+              ),
+              SettingsSwitchTile(
+                title: l10n.privacyIosHideTitles,
+                subtitle: l10n.privacyIosHideTitlesHint,
+                value: ref.watch(privacyProvider.select((p) => p.hideSessionTitles)),
+                onChanged: ref.read(privacyProvider.notifier).setHideSessionTitles,
+              ),
+              SettingsSwitchTile(
+                title: l10n.privacyIosAppLock,
+                subtitle: l10n.privacyIosAppLockHint,
+                value: ref.watch(privacyProvider.select((p) => p.appLock)),
+                onChanged: (enabled) async {
+                  final applied = await ref.read(privacyProvider.notifier).setAppLock(enabled);
+                  if (!context.mounted || applied || !enabled) return;
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.privacyIosAppLockUnavailable)));
+                },
+              ),
+            ],
+          ),
+        ],
         SettingsSection(
           title: l10n.hubPrivacySharing,
           children: [

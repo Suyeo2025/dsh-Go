@@ -5,6 +5,7 @@
 
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/features_state.dart' show jobsProvider;
 import 'package:dsh_app/state/header_schedule_state.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/schedule_editor_state.dart';
@@ -93,6 +94,7 @@ Future<void> _pump(WidgetTester tester, Widget body, List<ScheduleTask> tasks, B
         localRuntimeProvider.overrideWith(StaticRuntime.new),
         sessionsProvider.overrideWith(FakeSessions.new),
         currentSessionProvider.overrideWith(() => FixedSession('s1')),
+        jobsProvider.overrideWith((ref, id) => const Stream.empty()),
         modelCatalogProvider.overrideWith((ref) async => testCatalog),
         sessionSchedulesProvider.overrideWith((ref, id) async => soonestFirst(tasks)),
         scheduleClockProvider.overrideWithValue(() => _now),

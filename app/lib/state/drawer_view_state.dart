@@ -2,11 +2,9 @@
 // colour or emoji mark, collapsible, reorderable), a sort order, quiet status
 // filters and multi-select.
 //
-// The official DSH has nothing to hang folders on: `session/*` carries
-// titles, `workspace/*` directory workspaces, pins and the archived set, and
-// the settings document is a validated schema. So folders live on this phone,
-// per host, in shared preferences — like the workspace pins and groups in
-// workspaces_state.dart. A conversation is in at most one folder.
+// The host is the authority for shared folders. Preferences retain the legacy
+// local document, an exact migration backup and an owner-scoped display cache.
+// Layout and collapse remain local; a conversation is in at most one folder.
 //
 // Folders show in both layouts the same way: 置顶, the folders, then the rest
 // (by day, or by workspace). A conversation in a folder shows only there.
@@ -20,12 +18,15 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/platform_caps.dart';
 import 'bots_state.dart';
+import 'connection_state.dart';
 import 'hosts_state.dart';
 import 'read_list_cache.dart';
 import 'read_list_identity.dart';
 import 'session_attention_state.dart';
 import 'session_created_state.dart';
+import 'session_folder_sync.dart';
 import 'sessions_state.dart';
 import 'workspaces_state.dart';
 
@@ -126,8 +127,42 @@ enum DrawerLayout {
   nested,
 }
 
+/// Native browsing has one stable structure, independent of the browser's
+/// grouping controls or this device's old layout preference. The internal
+/// workspace renderer is only reused for its existing unfiled-row drag order.
+DrawerLayout resolveDrawerPresentation({
+  required DrawerLayout saved,
+  required bool native,
+  required bool manualWorkspace,
+}) => native ? (manualWorkspace ? DrawerLayout.tree : DrawerLayout.time) : saved;
+
+/// Dragging is meaningful only in one workspace's unfiltered list (the row's
+/// live/read-only lease still gates writes). Other native scopes show a
+/// chronological projection without erasing saved order.
+final canManuallySortDrawerProvider = Provider<bool>(
+  (ref) =>
+      !isRemoteOnlyPlatform ||
+      (ref.watch(selectedWorkspaceIdProvider) != null && ref.watch(drawerFilterProvider) == DrawerFilter.all),
+);
+
+final effectiveDrawerSortProvider = Provider<DrawerSort>((ref) {
+  final saved = ref.watch(drawerViewProvider.select((view) => view.sort));
+  return isRemoteOnlyPlatform && saved == DrawerSort.manual && !ref.watch(canManuallySortDrawerProvider)
+      ? DrawerSort.activity
+      : saved;
+});
+
+final drawerPresentationLayoutProvider = Provider<DrawerLayout>(
+  (ref) => resolveDrawerPresentation(
+    saved: ref.watch(drawerViewProvider.select((view) => view.layout)),
+    native: isRemoteOnlyPlatform,
+    manualWorkspace:
+        ref.watch(effectiveDrawerSortProvider) == DrawerSort.manual && ref.watch(canManuallySortDrawerProvider),
+  ),
+);
+
 /// The drawer's view of one host: folders in display order, the sort, the
-/// layout and the workspace groups folded in the tree.
+/// legacy layout and workspace folds (retained without rewriting on iOS).
 class DrawerView {
   const DrawerView({
     this.loaded = false,
@@ -136,6 +171,8 @@ class DrawerView {
     this.layout = DrawerLayout.time,
     this.collapsedWorkspaces = const {},
     this.manualOrder = const {},
+    this.folderSyncMode = FolderSyncMode.localUnchecked,
+    this.folderSyncError,
   });
 
   factory DrawerView.fromJson(Object? json) {
@@ -190,6 +227,12 @@ class DrawerView {
   /// 手动排序: workspace id → its conversations in the order dragged on this
   /// phone. Ids not in it (new ones) come first, newest first.
   final Map<String, List<String>> manualOrder;
+  final FolderSyncMode folderSyncMode;
+  final String? folderSyncError;
+  bool get foldersWritable =>
+      folderSyncMode == FolderSyncMode.localUnchecked ||
+      folderSyncMode == FolderSyncMode.local ||
+      folderSyncMode == FolderSyncMode.shared;
 
   Map<String, Object?> toJson() => {
     'folders': [for (final f in folders) f.toJson()],
@@ -221,6 +264,8 @@ class DrawerView {
     DrawerLayout? layout,
     Set<String>? collapsedWorkspaces,
     Map<String, List<String>>? manualOrder,
+    FolderSyncMode? folderSyncMode,
+    String? Function()? folderSyncError,
   }) => DrawerView(
     loaded: loaded,
     folders: folders ?? this.folders,
@@ -228,6 +273,8 @@ class DrawerView {
     layout: layout ?? this.layout,
     collapsedWorkspaces: collapsedWorkspaces ?? this.collapsedWorkspaces,
     manualOrder: manualOrder ?? this.manualOrder,
+    folderSyncMode: folderSyncMode ?? this.folderSyncMode,
+    folderSyncError: folderSyncError == null ? this.folderSyncError : folderSyncError(),
   );
 }
 
@@ -235,34 +282,178 @@ class DrawerView {
 class DrawerViewController extends Notifier<DrawerView> {
   String _key = '';
   Future<void> _loading = Future.value();
-  int _seq = 0;
+  Future<void> _synchronizing = Future.value();
+  void Function()? _attachFolderSync;
+  SessionFolderSync? _sync;
+  Map<String, Object?> _legacyDocument = {};
+  final Map<String, bool> _folderCollapsed = {};
 
   /// Preferences key of [host]'s view.
   static String keyFor(HostRef host) => 'drawer.view.${host.kind.name}.${host.id}';
 
   /// Longest folder name.
-  static const maxName = 20;
+  static const maxName = 64;
 
   @override
   DrawerView build() {
-    final key = keyFor(ref.watch(activeHostProvider));
+    final r = ref;
+    final host = r.watch(activeHostProvider);
+    final key = keyFor(host);
     _key = key;
-    _loading = _load(key);
-    return const DrawerView();
+    _legacyDocument = {};
+    _folderCollapsed.clear();
+    late final SessionFolderSync sync;
+    sync = SessionFolderSync(
+      key: key,
+      onChanged: () {
+        if (!r.mounted || !identical(_sync, sync) || !state.loaded) return;
+        final shared = sync.snapshot;
+        state = state.copyWith(
+          folders: sync.mode == FolderSyncMode.forbidden || shared == null && sync.hasSharedHistory
+              ? const []
+              : shared == null
+              ? null
+              : [
+                  for (final f in shared.folders)
+                    DrawerFolder(
+                      id: f.id,
+                      name: f.name,
+                      tint: f.tint,
+                      emoji: f.emoji,
+                      sessionIds: f.sessionIds,
+                      collapsed: _folderCollapsed[f.id] ?? f.sessionIds.isEmpty,
+                    ),
+                ],
+          folderSyncMode: sync.mode,
+          folderSyncError: () => sync.errorCode,
+        );
+      },
+    );
+    _sync = sync;
+    _loading = _load(key, sync);
+    _synchronizing = Future.value();
+    DshClient? muxClient;
+    var bound = false;
+    var identityBound = false;
+    StreamSubscription<DshConnectionState>? muxSubscription;
+    void reconnect() {
+      // Capture before awaiting preferences, not after a host/client switch.
+      final live = r.exists(activeConnectionProvider) ? r.read(readListLiveConnectionProvider) : null;
+      final connection = live?.client.mux.state == DshConnectionState.connected && live?.client.mux.generation != null
+          ? live
+          : null;
+      if (!identityBound && (connection != null || r.exists(readListIdentityProvider))) {
+        identityBound = true;
+        r.listen(readListIdentityProvider, (_, _) => reconnect());
+      }
+      final identity = identityBound ? r.read(readListIdentityProvider) : null;
+      final generation = connection?.client.mux.generation;
+      final ready = connection?.client.mux.lastReadyGenerationNumber;
+      if (!identical(muxClient, live?.client)) {
+        final old = muxSubscription;
+        if (old != null) unawaited(old.cancel());
+        muxClient = live?.client;
+        muxSubscription = muxClient?.mux.states.listen((_) {
+          if (r.mounted && identical(_sync, sync)) reconnect();
+        });
+      }
+      bool owned() =>
+          r.mounted &&
+          identical(_sync, sync) &&
+          r.read(activeHostProvider) == host &&
+          (!identityBound || r.read(readListIdentityProvider) == identity) &&
+          (!bound || identical(r.read(readListLiveConnectionProvider), live)) &&
+          identical(connection?.client.mux.generation, generation) &&
+          connection?.client.mux.lastReadyGenerationNumber == ready;
+      _synchronizing = _loading.then((_) async {
+        if (!owned()) return;
+        await sync.connect(
+          connection == null ? null : FolderSyncRemote.client(connection.client),
+          identity: identity?.digest,
+          isCurrent: owned,
+        );
+      });
+      unawaited(_synchronizing);
+    }
+
+    void attach() {
+      if (bound) return;
+      if (r.exists(activeConnectionProvider)) {
+        bound = true;
+        r.listen(readListLiveConnectionProvider, (_, _) => reconnect());
+      }
+      reconnect();
+    }
+
+    _attachFolderSync = attach;
+    r.onDispose(() {
+      sync.dispose();
+      final sub = muxSubscription;
+      if (sub != null) unawaited(sub.cancel());
+    });
+    // No state writes during provider construction.
+    scheduleMicrotask(() {
+      if (r.mounted && identical(_sync, sync)) attach();
+    });
+    return const DrawerView(folderSyncMode: FolderSyncMode.checking);
+  }
+
+  /// The chat UI calls this only after its normal connection observation.
+  /// Reading folder preferences alone must never start a runtime/connection.
+  void attachFolderSync() {
+    scheduleMicrotask(() {
+      if (ref.mounted) _attachFolderSync?.call();
+    });
+  }
+
+  /// Explicit retry; never sends the cached folder list to the host.
+  Future<void> retryFolderSync() async {
+    ref.invalidateSelf();
   }
 
   /// Completes once the stored view has loaded.
-  Future<void> ready() => _loading;
+  Future<void> ready() async {
+    await _loading;
+    await _synchronizing;
+  }
 
-  Future<void> _load(String key) async {
+  Future<void> _load(String key, SessionFolderSync sync) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(key);
-      if (_key != key || state.loaded) return;
-      state = raw == null ? const DrawerView(loaded: true) : DrawerView.fromJson(jsonDecode(raw));
+      await sync.initialize();
+      if (!ref.mounted || !identical(_sync, sync) || _key != key || state.loaded) return;
+      final raw = sync.legacyRaw;
+      _legacyDocument = raw == null ? {} : Map<String, Object?>.from(jsonDecode(raw) as Map);
+      final collapsed = _legacyDocument['folderCollapsed'];
+      if (collapsed is Map) {
+        for (final entry in collapsed.entries) {
+          if (entry.key is String && entry.value is bool) _folderCollapsed[entry.key as String] = entry.value as bool;
+        }
+      }
+      final view = raw == null ? const DrawerView(loaded: true) : DrawerView.fromJson(_legacyDocument);
+      for (final folder in view.folders) {
+        // A stored fold on an empty folder may be just its default (empty
+        // folders start folded): leave it unset so it opens once it fills.
+        if (folder.collapsed && folder.sessionIds.isNotEmpty) _folderCollapsed.putIfAbsent(folder.id, () => true);
+      }
+      state = view.copyWith(
+        folders: sync.hasSharedHistory
+            ? const []
+            : [
+                for (final folder in view.folders)
+                  folder.copyWith(collapsed: _folderCollapsed[folder.id] ?? folder.sessionIds.isEmpty),
+              ],
+        folderSyncMode: sync.mode,
+      );
     } catch (_) {
-      // No preferences backend (tests) or a damaged entry: start empty.
-      if (_key == key && !state.loaded) state = const DrawerView(loaded: true);
+      // Preserve damaged input/backup and lock writes. Never replace it with
+      // an empty successful local baseline.
+      if (ref.mounted && identical(_sync, sync) && !state.loaded) {
+        state = const DrawerView(
+          loaded: true,
+          folderSyncMode: FolderSyncMode.unavailable,
+          folderSyncError: 'local-data-invalid',
+        );
+      }
     }
   }
 
@@ -270,26 +461,61 @@ class DrawerViewController extends Notifier<DrawerView> {
   /// undone by a late load.
   Future<void> _update(DrawerView Function(DrawerView view) change, {bool Function()? isCurrent}) async {
     final key = _key;
+    final sync = _sync;
     await _loading;
-    if (key != _key || (isCurrent != null && !isCurrent())) return;
-    final next = change(state);
+    if (!ref.mounted || key != _key || !identical(_sync, sync) || (isCurrent != null && !isCurrent())) return;
+    final changed = change(state);
+    final next = changed.copyWith(
+      folders: [
+        for (final f in changed.folders)
+          f.copyWith(collapsed: _folderCollapsed[f.id] ?? f.sessionIds.isEmpty),
+      ],
+    );
     state = next;
+    if (sync?.initialized != true) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(next.toJson()));
+      if (!ref.mounted || key != _key || !identical(_sync, sync)) return;
+      final document = next.toJson();
+      // Shared folders are cached separately. Keep the import source intact
+      // even when saving purely local sorting/collapse preferences.
+      if (sync?.local != true) document['folders'] = _legacyDocument['folders'] ?? const [];
+      if (sync?.local != true) document['folderCollapsed'] = _folderCollapsed;
+      if (sync?.local == true) {
+        _legacyDocument = document;
+        sync!.legacyFolders = [for (final f in next.folders) f.toJson()];
+      }
+      await prefs.setString(key, jsonEncode(document));
     } catch (_) {
       // Kept in memory for this run.
     }
   }
 
-  String _newId() {
-    final taken = {for (final f in state.folders) f.id};
-    String id;
-    do {
-      id = 'f${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${(_seq++).toRadixString(36)}';
-    } while (taken.contains(id));
-    return id;
+  Future<void> _folderUpdate(
+    DrawerView Function(DrawerView) change,
+    List<Map<String, Object?>> Function() operations, {
+    bool Function()? isCurrent,
+  }) async {
+    final sync = _sync;
+    await ready();
+    if (!ref.mounted || !identical(_sync, sync) || (isCurrent != null && !isCurrent())) return;
+    if (sync?.local == true) {
+      await _update(change, isCurrent: isCurrent);
+    } else {
+      if (sync == null) throw const FolderSyncFailure('offline');
+      await sync.apply(operations(), isCurrent: isCurrent);
+    }
   }
+
+  static Map<String, Object?> _sharedFolder(DrawerFolder folder) => {
+    'id': folder.id,
+    'name': folder.name,
+    'tint': ?folder.tint,
+    'emoji': ?folder.emoji,
+    'sessionIds': folder.sessionIds,
+  };
+
+  String _newId() => 'f${SessionFolderSync.newId()}';
 
   /// Adds a folder at the top and moves [sessionIds] into it; returns its id,
   /// or null when the originating action no longer belongs to this Host.
@@ -300,29 +526,69 @@ class DrawerViewController extends Notifier<DrawerView> {
     Iterable<String> sessionIds = const [],
     bool Function()? isCurrent,
   }) async {
-    String? id;
-    await _update((view) {
-      final created = _newId();
-      id = created;
-      final members = sessionIds.toSet();
-      return view.copyWith(
-        folders: [
-          DrawerFolder(id: created, name: _clean(name), tint: tint, emoji: emoji, sessionIds: members.toList()),
-          for (final f in view.folders) _without(f, members),
-        ],
-      );
-    }, isCurrent: isCurrent);
-    return id;
+    final sync = _sync;
+    final id = _newId();
+    final members = sessionIds.toSet();
+    final folder = DrawerFolder(id: id, name: _clean(name), tint: tint, emoji: emoji, sessionIds: members.toList());
+    await _folderUpdate(
+      (view) {
+        final created = id;
+        final members = sessionIds.toSet();
+        return view.copyWith(
+          folders: [
+            DrawerFolder(id: created, name: _clean(name), tint: tint, emoji: emoji, sessionIds: members.toList()),
+            for (final f in view.folders) _without(f, members),
+          ],
+        );
+      },
+      () => [
+        {'type': 'create', 'folder': _sharedFolder(folder)},
+      ],
+      isCurrent: isCurrent,
+    );
+    return ref.mounted && identical(_sync, sync) && (isCurrent?.call() ?? true) ? id : null;
+  }
+
+  void _expectMetadata(String id, DrawerFolder? expected) {
+    if (expected == null) return;
+    final current = state.byId(id);
+    if (current == null) throw const FolderSyncFailure('session-folders/not-found');
+    if (current.name != expected.name || current.tint != expected.tint || current.emoji != expected.emoji) {
+      throw const FolderSyncFailure('session-folders/conflict');
+    }
   }
 
   /// Renames or re-marks a folder. Pass `() => null` to clear a mark.
-  Future<void> updateFolder(String id, {String? name, int? Function()? tint, String? Function()? emoji}) => _update(
-    (view) => view.copyWith(
-      folders: [
-        for (final f in view.folders)
-          if (f.id == id) f.copyWith(name: name == null ? null : _clean(name), tint: tint, emoji: emoji) else f,
-      ],
-    ),
+  Future<void> updateFolder(
+    String id, {
+    String? name,
+    int? Function()? tint,
+    String? Function()? emoji,
+    DrawerFolder? expected,
+    bool Function()? isCurrent,
+  }) => _folderUpdate(
+    (view) {
+      _expectMetadata(id, expected);
+      return view.copyWith(
+        folders: [
+          for (final f in view.folders)
+            if (f.id == id) f.copyWith(name: name == null ? null : _clean(name), tint: tint, emoji: emoji) else f,
+        ],
+      );
+    },
+    () {
+      _expectMetadata(id, expected);
+      return [
+        {
+          'type': 'update',
+          'folderId': id,
+          if (name != null) 'name': _clean(name),
+          if (tint != null) 'tint': tint(),
+          if (emoji != null) 'emoji': emoji(),
+        },
+      ];
+    },
+    isCurrent: isCurrent,
   );
 
   /// Removes a folder (its conversations stay); returns it and where it was,
@@ -334,8 +600,11 @@ class DrawerViewController extends Notifier<DrawerView> {
     final index = state.folders.indexWhere((f) => f.id == id);
     if (index < 0) return null;
     final folder = state.folders[index];
-    await _update(
+    await _folderUpdate(
       (view) => view.copyWith(folders: [...view.folders]..removeWhere((f) => f.id == id)),
+      () => [
+        {'type': 'delete', 'folderId': id},
+      ],
       isCurrent: isCurrent,
     );
     return (folder, index);
@@ -343,24 +612,34 @@ class DrawerViewController extends Notifier<DrawerView> {
 
   /// Puts a deleted folder back. Conversations filed elsewhere since stay
   /// where they are now.
-  Future<void> restoreFolder(DrawerFolder folder, int index, {bool Function()? isCurrent}) => _update((view) {
-    if (view.byId(folder.id) != null) return view;
-    final taken = view.folderOf;
-    final restored = folder.copyWith(
-      sessionIds: [
-        for (final id in folder.sessionIds)
-          if (!taken.containsKey(id)) id,
-      ],
-    );
-    final folders = [...view.folders]..insert(index.clamp(0, view.folders.length), restored);
-    return view.copyWith(folders: folders);
-  }, isCurrent: isCurrent);
+  Future<void> restoreFolder(DrawerFolder folder, int index, {bool Function()? isCurrent}) => _folderUpdate(
+    (view) {
+      if (view.byId(folder.id) != null) return view;
+      final taken = view.folderOf;
+      final restored = folder.copyWith(
+        sessionIds: [
+          for (final id in folder.sessionIds)
+            if (!taken.containsKey(id)) id,
+        ],
+      );
+      final folders = [...view.folders]..insert(index.clamp(0, view.folders.length), restored);
+      return view.copyWith(folders: folders);
+    },
+    () => [
+      {
+        'type': 'restore',
+        'folder': _sharedFolder(folder),
+        'beforeId': index < state.folders.length ? state.folders[index.clamp(0, state.folders.length - 1)].id : null,
+      },
+    ],
+    isCurrent: isCurrent,
+  );
 
   Future<void> setCollapsed(String id, bool collapsed) => _update(
     (view) => view.copyWith(
       folders: [
         for (final f in view.folders)
-          if (f.id == id) f.copyWith(collapsed: collapsed) else f,
+          if (f.id == id) f.copyWith(collapsed: _folderCollapsed[id] = collapsed) else f,
       ],
     ),
   );
@@ -386,7 +665,7 @@ class DrawerViewController extends Notifier<DrawerView> {
     final previous = {for (final id in moving) id: before[id]};
     if (folderId != null && state.byId(folderId) == null) return const {};
     final set = moving.toSet();
-    await _update(
+    await _folderUpdate(
       (view) => view.copyWith(
         folders: [
           for (final f in view.folders)
@@ -402,37 +681,65 @@ class DrawerViewController extends Notifier<DrawerView> {
               _without(f, set),
         ],
       ),
+      () => [
+        {'type': 'assign', 'sessionIds': moving, 'folderId': folderId},
+      ],
       isCurrent: isCurrent,
     );
     return previous;
   }
 
   /// Puts conversations back where [moveSessions] found them.
-  Future<void> restoreAssignments(Map<String, String?> previous) => _update((view) {
-    final set = previous.keys.toSet();
-    return view.copyWith(
-      folders: [
-        for (final f in view.folders)
-          f.copyWith(
-            sessionIds: [
-              for (final MapEntry(:key, :value) in previous.entries)
-                if (value == f.id && !f.sessionIds.contains(key)) key,
-              for (final id in f.sessionIds)
-                if (!set.contains(id) || previous[id] == f.id) id,
-            ],
-          ),
-      ],
-    );
-  });
+  Future<void> restoreAssignments(Map<String, String?> previous, {bool Function()? isCurrent}) => _folderUpdate(
+    (view) {
+      final set = previous.keys.toSet();
+      return view.copyWith(
+        folders: [
+          for (final f in view.folders)
+            f.copyWith(
+              sessionIds: [
+                for (final MapEntry(:key, :value) in previous.entries)
+                  if (value == f.id && !f.sessionIds.contains(key)) key,
+                for (final id in f.sessionIds)
+                  if (!set.contains(id) || previous[id] == f.id) id,
+              ],
+            ),
+        ],
+      );
+    },
+    () => [
+      for (final folder in previous.values.toSet())
+        {
+          'type': 'assign',
+          'folderId': folder,
+          'sessionIds': [
+            for (final entry in previous.entries)
+              if (entry.value == folder) entry.key,
+          ],
+        },
+    ],
+    isCurrent: isCurrent,
+  );
 
   /// Moves the folder at [oldIndex] to [newIndex] (its index once moved).
-  Future<void> reorderFolders(int oldIndex, int newIndex) => _update((view) {
-    if (oldIndex < 0 || oldIndex >= view.folders.length) return view;
-    final folders = [...view.folders];
-    final moved = folders.removeAt(oldIndex);
-    folders.insert(newIndex.clamp(0, folders.length), moved);
-    return view.copyWith(folders: folders);
-  });
+  Future<void> reorderFolders(int oldIndex, int newIndex) => _folderUpdate(
+    (view) {
+      if (oldIndex < 0 || oldIndex >= view.folders.length) return view;
+      final folders = [...view.folders];
+      final moved = folders.removeAt(oldIndex);
+      folders.insert(newIndex.clamp(0, folders.length), moved);
+      return view.copyWith(folders: folders);
+    },
+    () {
+      final folders = [...state.folders];
+      if (oldIndex < 0 || oldIndex >= folders.length) throw const FolderSyncFailure('session-folders/not-found');
+      final moved = folders.removeAt(oldIndex);
+      final index = newIndex.clamp(0, folders.length);
+      return [
+        {'type': 'reorder', 'folderId': moved.id, 'beforeId': index < folders.length ? folders[index].id : null},
+      ];
+    },
+  );
 
   /// The list order. Switching to 手动排序 starts from the order on screen:
   /// [seed] (workspace id → its rows, from [drawerGroupOrders]) for the
@@ -487,15 +794,21 @@ class DrawerViewController extends Notifier<DrawerView> {
 
   /// Drops only confirmed deleted members, including the last session in a
   /// folder; unlike a guessed empty inventory this is authoritative.
-  Future<void> forgetSessions(Set<String> ids, {required bool Function() isCurrent}) => _update(
-    (view) => view.copyWith(folders: [for (final folder in view.folders) _without(folder, ids)]),
-    isCurrent: isCurrent,
-  );
+  Future<void> forgetSessions(Set<String> ids, {required bool Function() isCurrent}) async {
+    await _loading;
+    // Shared integrity belongs to the host, including deletion cleanup.
+    if (_sync?.local != true) return;
+    await _update(
+      (view) => view.copyWith(folders: [for (final folder in view.folders) _without(folder, ids)]),
+      isCurrent: isCurrent,
+    );
+  }
 
   /// Drops members the host no longer has ([known]: every stored
   /// conversation, archived ones included, so an unarchive finds its folder).
   Future<void> forgetMissing(Set<String> known) async {
     await _loading;
+    if (_sync?.local != true) return;
     final stale = state.folders.any((f) => f.sessionIds.any((id) => !known.contains(id)));
     if (!stale) return;
     await _update(
@@ -515,7 +828,7 @@ class DrawerViewController extends Notifier<DrawerView> {
 
   static String _clean(String name) {
     final trimmed = name.trim();
-    return trimmed.length <= maxName ? trimmed : trimmed.substring(0, maxName);
+    return String.fromCharCodes(trimmed.runes.take(maxName));
   }
 
   static DrawerFolder _without(DrawerFolder f, Set<String> ids) => f.sessionIds.any(ids.contains)
@@ -1175,9 +1488,11 @@ final drawerClockProvider = Provider<DateTime Function()>((ref) => DateTime.now)
 List<DrawerBlock>? watchDrawerBlocks(WidgetRef ref, {DateTime? now}) {
   final scope = ref.watch(drawerScopeProvider);
   if (scope == null) return null;
-  final view = ref.watch(drawerViewProvider);
+  final saved = ref.watch(drawerViewProvider);
+  final view = saved.copyWith(sort: ref.watch(effectiveDrawerSortProvider));
+  final layout = ref.watch(drawerPresentationLayoutProvider);
   final marks = _watchDrawerMarks(ref, scope);
-  if (view.layout != DrawerLayout.time) {
+  if (layout != DrawerLayout.time) {
     final sections = ref.watch(workspaceSectionsProvider);
     final ready = ref.watch(workspacesProvider.select((s) => s.ready));
     return drawerTreeBlocks(
@@ -1197,7 +1512,7 @@ List<DrawerBlock>? watchDrawerBlocks(WidgetRef ref, {DateTime? now}) {
       selectedWorkspaceId: ref.watch(selectedWorkspaceIdProvider),
       readOnly: scope.readOnly || !ready,
       scoped: scope.scoped,
-      nested: view.layout == DrawerLayout.nested,
+      nested: layout == DrawerLayout.nested,
     );
   }
   return drawerBlocks(

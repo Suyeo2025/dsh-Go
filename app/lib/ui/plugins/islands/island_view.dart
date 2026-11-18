@@ -99,6 +99,9 @@ class _IslandViewState extends ConsumerState<IslandView> {
   /// acquire() had nothing for us: show the fallback.
   bool _none = false;
 
+  /// The host explicitly has no config page for this plugin: omit the entry.
+  bool _absent = false;
+
   /// No room right now (islands ranked as high are on screen): the
   /// fallback, until the pool changes.
   bool _noRoom = false;
@@ -142,6 +145,7 @@ class _IslandViewState extends ConsumerState<IslandView> {
     if (old.spec != widget.spec) {
       _release();
       _none = false;
+      _absent = false;
       _noRoom = false;
     }
     if (old.insets != widget.insets) unawaited(_handle?.setInsets(widget.insets));
@@ -228,7 +232,9 @@ class _IslandViewState extends ConsumerState<IslandView> {
       _release();
       if (failure == IslandFailure.renderer) {
         _closed = true;
-      } else if (failure != IslandFailure.evicted) {
+      } else if (failure == IslandFailure.absent) {
+        _absent = true;
+      } else if (failure != IslandFailure.evicted && (failure?.hasWebFallback ?? true)) {
         // Its own failure: the seat falls back (and the planner, which sees
         // the failure in the budget, plans a web link next time).
         _none = true;
@@ -243,6 +249,7 @@ class _IslandViewState extends ConsumerState<IslandView> {
     setState(() {
       _closed = false;
       _none = false;
+      _absent = false;
     });
   }
 
@@ -275,8 +282,10 @@ class _IslandViewState extends ConsumerState<IslandView> {
       // A restarted engine (new token) or a reconnected tunnel.
       _release();
       _none = false;
+      _absent = false;
     }
     if (_closed) return _Closed(onReopen: _reopen);
+    if (_absent) return const SizedBox.shrink();
     if (_none || _noRoom) return widget.fallback(context);
     final handle = _handle;
     if (handle == null) {
@@ -284,7 +293,7 @@ class _IslandViewState extends ConsumerState<IslandView> {
       // would just push out the one in front of it.
       if (!_acquiring && _visible(context)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _handle == null && !_none && !_closed) unawaited(_acquire(url));
+          if (mounted && _handle == null && !_none && !_absent && !_closed) unawaited(_acquire(url));
         });
       }
       return _loading();

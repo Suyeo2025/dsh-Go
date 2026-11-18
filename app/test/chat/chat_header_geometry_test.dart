@@ -23,6 +23,7 @@ Future<void> _pump(
   String title = '修复登录重复提交',
   String status = '连接已断开',
   bool agents = false,
+  VoidCallback? onNewChat,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 800);
@@ -40,7 +41,7 @@ Future<void> _pump(
                 status: HeaderStatus(StatusTone.ok, status),
                 trailing: ModelChip(selection: testCatalog.defaultSelection, onSelected: (_) {}, grouped: true),
                 onOpenDrawer: () {},
-                onNewChat: () {},
+                onNewChat: onNewChat ?? () {},
               ),
             ),
           ),
@@ -73,6 +74,16 @@ RenderParagraph _paragraph(WidgetTester tester, String text) =>
 
 void main() {
   setUpAll(loadTestFonts);
+
+  testWidgets('a sole narrow action keeps New Chat one tap away', (tester) async {
+    var created = false;
+    await _pump(tester, width: 390, scale: 1, onNewChat: () => created = true);
+    expect(find.byKey(const ValueKey('chat-new-chat')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-header-overflow')), findsNothing);
+    expect(find.byTooltip('新对话'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-new-chat')));
+    expect(created, isTrue);
+  });
 
   for (final width in [360.0, 390.0]) {
     for (final scale in [1.0, 1.5, 2.0]) {

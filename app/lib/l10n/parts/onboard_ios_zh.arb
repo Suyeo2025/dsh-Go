@@ -1,0 +1,12 @@
+{
+  "directPasteLaunchLink": "粘贴启动链接",
+  "directClipboardEmpty": "剪贴板里没有内容。",
+  "directClipboardInvalid": "剪贴板里没有有效的 DSH 启动链接。",
+  "directClipboardUnavailable": "无法读取剪贴板，请手动填写网址和 token。",
+  "directHttpWarning": "HTTP 连接未加密。仅在可信的本地网络中使用；仍可保存。",
+  "@directPasteLaunchLink": {"description": "用户主动点击后粘贴 DSH 启动链接。"},
+  "@directClipboardEmpty": {"description": "用户请求粘贴但剪贴板为空时显示。"},
+  "@directClipboardInvalid": {"description": "剪贴板内容不是 DSH 启动链接时显示。"},
+  "@directClipboardUnavailable": {"description": "剪贴板无法读取时显示。"},
+  "@directHttpWarning": {"description": "非本地 HTTP 主机的非阻断提示；仍允许保存。"}
+}

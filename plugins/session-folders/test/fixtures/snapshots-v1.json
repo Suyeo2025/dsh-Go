@@ -1,0 +1,12 @@
+[
+  {"name":"empty authority","valid":true,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[]}},
+  {"name":"unicode stable ids and combined marker","valid":true,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":3,"folders":[{"id":"分类-😀","name":"whole运维","tint":2,"emoji":"🛠","sessionIds":["session-S"]}]}},
+  {"name":"unknown root field","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[],"ignored":true}},
+  {"name":"unknown folder field","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[{"id":"f","name":"F","sessionIds":[],"cwd":"/not-a-workspace"}]}},
+  {"name":"null marker is not omission","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[{"id":"f","name":"F","tint":null,"sessionIds":[]}]}},
+  {"name":"control character id","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[{"id":"f\n","name":"F","sessionIds":[]}]}},
+  {"name":"control character name","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[{"id":"f","name":"F\n","sessionIds":[]}]}},
+  {"name":"unsafe revision","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":9007199254740992,"folders":[]}},
+  {"name":"duplicate ownership","valid":false,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":0,"folders":[{"id":"a","name":"A","sessionIds":["S"]},{"id":"b","name":"B","sessionIds":["S"]}]}},
+  {"name":"retained empty folder","valid":true,"snapshot":{"protocolVersion":1,"serverId":"authority","revision":4,"folders":[{"id":"f","name":"空分类","sessionIds":[]}]}}
+]

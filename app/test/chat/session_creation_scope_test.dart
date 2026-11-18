@@ -10,6 +10,7 @@ import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/session_folder_sync.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
@@ -82,6 +83,11 @@ class _CreationHarness {
     };
     await fixture.mount(tester, h);
     await pumpFrames(tester);
+    // This is a real HTTP/mux old-host capability check. createFolder waits
+    // for it via ready(); awaiting that directly in FakeAsync starves real IO.
+    // Drain IO + frames exactly as the session baseline fixture does, and
+    // require the explicit unsupported result rather than assuming local mode.
+    await fixture.settleIo(tester, () => h.container.read(drawerViewProvider).folderSyncMode == FolderSyncMode.local);
     return _CreationHarness(h, sessions, overrides);
   }
 
@@ -133,7 +139,36 @@ class _CreationHarness {
     for (final (index, pending) in sessions.pending.indexed) {
       if (!pending.isCompleted) pending.complete('cleanup-$index');
     }
-    await fixture.disposeHarness(tester, h);
+    await tester.pump(const Duration(milliseconds: 600));
+    // Preserve disposeHarness's peripheral read-only HTTP drain before close.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+    // Reconnect can register socket continuations in FakeAsync. Starting close
+    // in runAsync is necessary but awaiting it entirely there starves those
+    // continuations. Bridge both zones until the real close completes; surface
+    // the original failure rather than swallowing it or extending timeouts.
+    var closed = false;
+    (Object, StackTrace)? failure;
+    await tester.runAsync(() async {
+      unawaited(
+        h.close().then(
+          (_) {
+            closed = true;
+          },
+          onError: (Object error, StackTrace stack) {
+            failure = (error, stack);
+            closed = true;
+          },
+        ),
+      );
+    });
+    await fixture.settleIo(tester, () => closed);
+    if (failure case final problem?) Error.throwWithStackTrace(problem.$1, problem.$2);
+    // As disposeHarness does, let aborted peripheral requests cancel deadlines.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
   }
 }
 

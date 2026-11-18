@@ -4,7 +4,6 @@
 // share from the original bytes, the viewer, and goldens.
 
 import 'package:dsh_app/state/chat_state.dart';
-import 'package:dsh_app/state/features_state.dart' show jobsProvider;
 import 'package:dsh_app/ui/chat/chat_rows.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/media/generate_mode.dart' show GenerateCapsule;
@@ -56,7 +55,6 @@ Future<ChatHarness> pumpConversation(
       overrides: [
         ...harness.overrides,
         workspaceImageReaderProvider.overrideWithValue(CachedImageReader(FakeMediaReader(pictures))),
-        jobsProvider.overrideWith((ref, id) => const Stream.empty()),
         ...extra,
       ],
     ),

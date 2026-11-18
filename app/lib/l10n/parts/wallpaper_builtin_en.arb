@@ -1,0 +1,12 @@
+{
+  "wallpaperBuiltin": "Built-in wallpapers",
+  "@wallpaperBuiltin": {"description": "Title of the row of wallpapers that come with the app."},
+  "wallpaperBuiltinMistSea": "Morning mist",
+  "@wallpaperBuiltinMistSea": {"description": "Built-in wallpaper: a misty sea at dawn."},
+  "wallpaperBuiltinDeepOcean": "Deep sea",
+  "@wallpaperBuiltinDeepOcean": {"description": "Built-in wallpaper: the deep sea at night with a whale."},
+  "wallpaperBuiltinLiquidGlass": "Liquid glass",
+  "@wallpaperBuiltinLiquidGlass": {"description": "Built-in wallpaper: abstract flowing glass."},
+  "wallpaperBuiltinAurora": "Aurora",
+  "@wallpaperBuiltinAurora": {"description": "Built-in wallpaper: an aurora over a night sea."}
+}

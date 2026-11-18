@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/connection_state.dart' show hostNameProvider;
 import '../../../state/hosts_state.dart' show activeHostProvider;
+import '../../../state/workspaces_state.dart' show selectedWorkspaceProvider, workspaceTitle;
 import '../../chat/chat_header.dart';
 import '../../common/status_dot.dart';
 import '../../remote/host_status.dart';
@@ -62,6 +63,12 @@ class AdaptiveRail extends ConsumerWidget {
     final host = ref.watch(activeHostProvider);
     final name = ref.watch(hostNameProvider(host)) ?? (host.isLocal ? l10n.commonThisPhone : l10n.commonRemoteHost);
     final status = watchHostStatus(ref, host);
+    final workspace = ref.watch(selectedWorkspaceProvider);
+    final identity = [
+      name,
+      if (workspace != null) workspaceTitle(workspace),
+      status.label,
+    ].join(' · ');
     const gap = SizedBox(height: AdaptiveMetrics.gap);
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -104,14 +111,14 @@ class AdaptiveRail extends ConsumerWidget {
                   GlassIconButton(
                     key: const ValueKey('rail-host'),
                     icon: hostKindIcon(host.kind),
-                    tooltip: '$name · ${status.label}',
+                    tooltip: identity,
                     onPressed: onHost,
                     badge: StatusDot(tone: status.tone, size: 7),
                   ),
                   gap,
                   GlassIconButton(
                     key: const ValueKey('rail-web'),
-                    icon: AppIcons.webApp,
+                    icon: AppIcons.browser,
                     tooltip: l10n.commonWeb,
                     onPressed: onWeb,
                   ),

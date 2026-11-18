@@ -5,7 +5,9 @@ import 'package:dsh_app/state/draft_store.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/composer.dart';
 import 'package:dsh_app/ui/common/segmented_pill.dart';
+import 'package:dsh_app/ui/pets/pet_perch.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart' show SettingsTile;
 import 'package:dsh_app/ui/share/share_panel.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -270,6 +272,35 @@ void main() {
   });
 
   group('reply actions', () {
+    testWidgets('the operation row stays reachable after a long reply', (tester) async {
+      final harness = ChatHarness(
+        session: 's1',
+        states: {
+          's1': ChatState(
+            items: [
+              _user(1, 'Summarize this report'),
+              _assistant(2, List.filled(80, 'A synthetic reply paragraph for scrolling.').join('\n\n')),
+            ],
+            title: 'Long reply',
+            loading: false,
+          ),
+        },
+      );
+      await _pump(tester, harness);
+
+      final copy = find.byTooltip('复制');
+      await tester.ensureVisible(copy);
+      await pumpFrames(tester);
+      // ensureVisible sees the pinned-composer overlap as on-screen; scroll the
+      // reading column so the action row is genuinely above the composer.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -240));
+      await pumpFrames(tester);
+      expect(copy.hitTestable(), findsOneWidget);
+      expect(find.ancestor(of: copy, matching: find.byType(PetAvoid)), findsOneWidget);
+      expect(tester.getRect(copy).bottom, lessThan(tester.getRect(find.byType(Composer)).top));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the row: copy, and branch when DSH allows; no rating', (tester) async {
       final platform = _platform(tester);
       final harness = ChatHarness(session: 's1', states: {'s1': _conversation()});

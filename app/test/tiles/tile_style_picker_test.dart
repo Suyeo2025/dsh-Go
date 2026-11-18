@@ -55,15 +55,16 @@ void main() {
       expect(r.width, closeTo(r.height, 0.01));
       expect(r.width, closeTo(rects.first.width, 0.01));
     }
-    // Equal gaps; the row padded alike on the left, right and top.
-    expect(rects[1].left - rects[0].right, closeTo(TileStylePicker.gap, 0.01));
-    expect(rects[2].left - rects[1].right, closeTo(TileStylePicker.gap, 0.01));
-    expect(rects.first.left - picker.left, closeTo(16, 0.01));
-    expect(picker.right - rects.last.right, closeTo(16, 0.01));
+    // Rows of [TileStylePicker.perRow]: equal gaps, padded alike on every side, columns aligned.
+    const per = TileStylePicker.perRow;
     expect(rects.first.top - picker.top, closeTo(16, 0.01));
-    // All three on one line.
-    for (final r in rects) {
-      expect(r.top, closeTo(rects.first.top, 0.01));
+    for (final (i, r) in rects.indexed) {
+      final row = i ~/ per, col = i % per;
+      expect(r.top, closeTo(rects[row * per].top, 0.01), reason: 'one line per row');
+      expect(r.left, closeTo(rects[col].left, 0.01), reason: 'columns aligned');
+      if (col == 0) expect(r.left - picker.left, closeTo(16, 0.01));
+      if (col > 0) expect(r.left - rects[i - 1].right, closeTo(TileStylePicker.gap, 0.01));
+      if (col == per - 1) expect(picker.right - r.right, closeTo(16, 0.01));
     }
 
     for (final (i, style) in TileStyle.values.indexed) {

@@ -15,6 +15,8 @@
 		D5A0B0022F0A000100A1B2C3 /* WebAuthChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A0B0012F0A000100A1B2C3 /* WebAuthChannel.swift */; };
 		D5A0B0042F0A000100A1B2C3 /* PushChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A0B0032F0A000100A1B2C3 /* PushChannel.swift */; };
 		D5A0B0062F0A000100A1B2C3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D5A0B0052F0A000100A1B2C3 /* PrivacyInfo.xcprivacy */; };
+		B10000022F10000100A1B2C3 /* PrivacyChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000012F10000100A1B2C3 /* PrivacyChannel.swift */; };
+		B10000052F10000100A1B2C3 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = B10000042F10000100A1B2C3 /* InfoPlist.strings */; };
 		D5A0B0082F0A000100A1B2C3 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D5A0B0072F0A000100A1B2C3 /* Localizable.strings */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -118,6 +120,10 @@
 		D5A0B0012F0A000100A1B2C3 /* WebAuthChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthChannel.swift; sourceTree = "<group>"; };
 		D5A0B0032F0A000100A1B2C3 /* PushChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushChannel.swift; sourceTree = "<group>"; };
 		D5A0B0052F0A000100A1B2C3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B10000012F10000100A1B2C3 /* PrivacyChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyChannel.swift; sourceTree = "<group>"; };
+		B10000032F10000100A1B2C3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B10000062F10000100A1B2C3 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		B10000042F10000100A1B2C3 /* InfoPlist.strings */ = {isa = PBXVariantGroup; children = (B10000032F10000100A1B2C3 /* en */, B10000062F10000100A1B2C3 /* zh-Hans */, ); name = InfoPlist.strings; sourceTree = "<group>"; };
 		D5A0B0092F0A000100A1B2C3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		D5A0B00A2F0A000100A1B2C3 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		D5A0B00B2F0A000100A1B2C3 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
@@ -250,6 +256,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
+				B10000012F10000100A1B2C3 /* PrivacyChannel.swift */,
 				D5A0B0012F0A000100A1B2C3 /* WebAuthChannel.swift */,
 				D5A0B0032F0A000100A1B2C3 /* PushChannel.swift */,
 				E6B1C0012F0B000100A1B2C3 /* LinksChannel.swift */,
@@ -264,6 +271,7 @@
 				D5A0B00C2F0A000100A1B2C3 /* Runner-Release.entitlements */,
 				D5A0B0052F0A000100A1B2C3 /* PrivacyInfo.xcprivacy */,
 				D5A0B0072F0A000100A1B2C3 /* Localizable.strings */,
+				B10000042F10000100A1B2C3 /* InfoPlist.strings */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -486,6 +494,7 @@
 			files = (
 				D5A0B0062F0A000100A1B2C3 /* PrivacyInfo.xcprivacy in Resources */,
 				D5A0B0082F0A000100A1B2C3 /* Localizable.strings in Resources */,
+				B10000052F10000100A1B2C3 /* InfoPlist.strings in Resources */,
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
@@ -570,6 +579,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				D5A0B0022F0A000100A1B2C3 /* WebAuthChannel.swift in Sources */,
+				B10000022F10000100A1B2C3 /* PrivacyChannel.swift in Sources */,
 				D5A0B0042F0A000100A1B2C3 /* PushChannel.swift in Sources */,
 				E6B1C0022F0B000100A1B2C3 /* LinksChannel.swift in Sources */,
 				E6B1C0042F0B000100A1B2C3 /* ShareChannel.swift in Sources */,

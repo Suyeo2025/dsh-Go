@@ -471,23 +471,31 @@ Future<void> _smoke(WidgetTester tester, IntegrationTestWidgetsFlutterBinding bi
       await frames(800);
     });
     await step('ios-onboarding', () async {
-      await tapAndSettle(find.descendant(of: find.byType(WelcomePage), matching: find.byType(FilledButton)));
+      final welcomeCta = find.descendant(of: find.byType(WelcomePage), matching: find.byType(FilledButton));
+      if (!await reveal(welcomeCta)) throw StateError('welcome CTA not reachable');
+      await tapAndSettle(welcomeCta);
       for (final k in ['remote-only-google', 'remote-only-direct', 'remote-only-other']) {
-        if (!await waitFor(find.byKey(ValueKey(k)), seconds: 10)) throw StateError('missing card $k');
+        if (find.byKey(ValueKey(k)).evaluate().isEmpty) throw StateError('missing card $k');
       }
     });
     await step('direct-form-google', () async {
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-continue')), 1500);
+      final continueButton = find.byKey(const ValueKey('remote-only-continue'));
+      if (!await reveal(continueButton)) throw StateError('continue button not reachable');
+      await tapAndSettle(continueButton, 1500);
       if (!await waitFor(find.byKey(const ValueKey('direct-google')))) throw StateError('no Google block');
     }, recover: false);
     await step('direct-form-google-back', () async {
       rootNav().pop();
       await frames(1000);
-      if (!await waitFor(find.byKey(const ValueKey('remote-only-direct')))) throw StateError('not back on the cards');
+      if (!await reveal(find.byKey(const ValueKey('remote-only-direct')))) throw StateError('not back on the cards');
     }, recover: false);
     await step('direct-form', () async {
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-direct')), 500);
-      await tapAndSettle(find.byKey(const ValueKey('remote-only-continue')), 1500);
+      final direct = find.byKey(const ValueKey('remote-only-direct'));
+      final continueButton = find.byKey(const ValueKey('remote-only-continue'));
+      if (!await reveal(direct)) throw StateError('direct option not reachable');
+      await tapAndSettle(direct, 500);
+      if (!await reveal(continueButton)) throw StateError('continue button not reachable');
+      await tapAndSettle(continueButton, 1500);
       if (!await waitFor(find.byKey(const ValueKey('direct-url')))) throw StateError('no URL field');
     }, recover: false);
 
@@ -498,7 +506,9 @@ Future<void> _smoke(WidgetTester tester, IntegrationTestWidgetsFlutterBinding bi
         await frames(300);
         FocusManager.instance.primaryFocus?.unfocus();
         await frames(600);
-        await tapAndSettle(find.byKey(const ValueKey('direct-save')), 500);
+        final save = find.byKey(const ValueKey('direct-save'));
+        if (!await reveal(save)) throw StateError('save button not reachable');
+        await tapAndSettle(save, 500);
         // Test, save, first run over → the home shell.
         if (!await waitFor(find.byType(HomeShell), seconds: 60)) throw StateError('did not reach home after saving');
         await frames(2500);

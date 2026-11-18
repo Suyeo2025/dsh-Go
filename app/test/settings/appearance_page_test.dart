@@ -214,7 +214,11 @@ void main() {
     expect(modeLabel.top - modes.first.bottom, moreOrLessEquals(styleLabel.top - styles.first.bottom, epsilon: 0.6));
     expect(
       modeCard.bottom - modeLabel.bottom,
-      moreOrLessEquals(cardOf(TileStylePicker).bottom - styleLabel.bottom, epsilon: 0.6),
+      // The styles wrap onto rows: the card ends under the last row's names.
+      moreOrLessEquals(
+        cardOf(TileStylePicker).bottom - tester.getRect(find.text(TileStyle.values.last.label)).bottom,
+        epsilon: 0.6,
+      ),
     );
   });
 

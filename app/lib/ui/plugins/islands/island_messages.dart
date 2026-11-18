@@ -3,8 +3,8 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
-/// Why an island gave up (`empty` / `error` messages, or the app's own
-/// timers): every one of them falls back to "open in DSH Web".
+/// Why an island stopped: most failures fall back to DSH Web; a confirmed
+/// absent plugin config section is intentionally omitted instead.
 enum IslandFailure {
   /// The official client didn't come up.
   boot,
@@ -14,6 +14,9 @@ enum IslandFailure {
 
   /// The outlet is there with nothing in it.
   empty,
+
+  /// A plugin detail page confirmed that the bundle has no config section.
+  absent,
 
   /// island.js threw.
   crash,
@@ -29,6 +32,9 @@ enum IslandFailure {
 
   /// The budget closed it (memory, background, an island that ranks higher).
   evicted;
+
+  /// Only an explicitly absent config page is omitted instead of linked to Web.
+  bool get hasWebFallback => this != absent;
 
   static IslandFailure parse(Object? code) => switch (code) {
     'boot' => boot,
@@ -73,6 +79,11 @@ final class IslandGaveUp extends IslandMessage {
 }
 
 /// A panel island's content height, CSS px (= logical px).
+final class IslandStage extends IslandMessage {
+  const IslandStage(this.stage);
+  final String stage;
+}
+
 final class IslandSize extends IslandMessage {
   const IslandSize(this.height);
   final double height;
@@ -137,11 +148,24 @@ IslandMessage? parseIslandMessage(String raw) {
     case 'empty':
     case 'error':
       final code = json['code'];
+      final detail = text(json['detail']) ?? '';
+      final absentConfig =
+          json['t'] == 'empty' &&
+          slot == 'plugins.bundle.config' &&
+          code == 'slot-missing' &&
+          detail == 'absent';
       return IslandGaveUp(
         slot: slot,
-        failure: json['t'] == 'empty' && code == 'empty' ? IslandFailure.empty : IslandFailure.parse(code),
-        detail: text(json['detail']) ?? '',
+        failure: absentConfig
+            ? IslandFailure.absent
+            : json['t'] == 'empty' && code == 'empty'
+            ? IslandFailure.empty
+            : IslandFailure.parse(code),
+        detail: detail,
       );
+    case 'stage':
+      final stage = text(json['stage']);
+      return stage == null || stage.isEmpty ? null : IslandStage(stage);
     case 'size':
       final h = json['h'];
       if (h is! num || !h.isFinite || h < 0) return null;

@@ -104,6 +104,29 @@ Finder get _scrollable => find.descendant(of: find.byType(DrawerConversationList
 Finder _tile(String id) => find.byKey(ValueKey('session-$id'));
 
 void main() {
+  testWidgets('an empty folder starts collapsed as one category row', (tester) async {
+    final container = await _pump(
+      tester,
+      const [],
+      view: const DrawerView(loaded: true, folders: [DrawerFolder(id: 'empty', name: 'Empty')]),
+    );
+
+    expect(container.read(drawerViewProvider).folders.single.collapsed, isTrue);
+    expect(find.byType(DrawerFolderHeader), findsOneWidget);
+    final body = tester.widget<DrawerFolderBody>(find.byKey(const ValueKey('folder-body-empty')));
+    expect(body.open, isFalse);
+    expect(find.text('Empty'), findsOneWidget);
+    expect(find.text('还没有对话'), findsNothing);
+
+    // A deliberate tap overrides the empty-folder default and can open it.
+    await tester.tap(find.byType(DrawerFolderHeader));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(container.read(drawerViewProvider).folders.single.collapsed, isFalse);
+    expect(tester.widget<DrawerFolderBody>(find.byKey(const ValueKey('folder-body-empty'))).open, isTrue);
+    expect(find.text('还没有对话'), findsOneWidget);
+  });
+
   testWidgets('1347 conversations only prepare nearby titles, including after selection changes', (tester) async {
     final sessions = List.generate(1347, _Session.new);
     final container = await _pump(tester, sessions);

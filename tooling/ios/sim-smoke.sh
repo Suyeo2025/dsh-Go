@@ -11,6 +11,7 @@
 #   tooling/ios/sim-smoke.sh --islands       # plugin seats / islands on iOS (logs/sim-islands/; = sim-islands.sh)
 #   tooling/ios/sim-smoke.sh --links         # dshgo:// cold + warm, share inbox; no host needed (logs/sim-links/)
 #   tooling/ios/sim-smoke.sh --no-sync
+#   SIM_CONTENT_SIZE=accessibility-extra-extra-extra-large tooling/ios/sim-smoke.sh --offline --tour --ipad
 #
 # Real host: SMOKE_URL (tooling/ios/local.env, or the environment) with the launch token from the last
 # "dsh web: …token=" line of ~/.dsh/run/stdout.log. The token goes to the Mac only as a 0600 file
@@ -23,6 +24,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MAC_HOST="${MAC_HOST:-macstudio}"
+# A parallel copy (another checkout working at the same time): MAC_WS=Workspace/<name>, DG_SIM_SUFFIX=-<name>.
+MAC_WS="${MAC_WS:-Workspace/dsh-go}"
+DG_SIM_SUFFIX="${DG_SIM_SUFFIX:-}"
+# MAC_SLOTS=<n>: wait for one of n shared Mac slots first (tooling/ios/mac-slot.zsh).
+RUNNER=""
+[[ -n ${MAC_SLOTS:-} ]] && { [[ $MAC_SLOTS =~ ^[0-9]+$ ]] || { echo "bad MAC_SLOTS" >&2; exit 2; }; RUNNER="zsh ~/$MAC_WS/src/tooling/ios/mac-slot.zsh"; }
+[[ $MAC_WS =~ ^[A-Za-z0-9._/-]+$ && $DG_SIM_SUFFIX =~ ^[A-Za-z0-9-]*$ ]] || { echo "bad MAC_WS / DG_SIM_SUFFIX" >&2; exit 2; }
 LIVE=1; SYNC=1; MAC_ARGS=()
 for a in "$@"; do
   case "$a" in
@@ -35,14 +43,21 @@ for a in "$@"; do
   esac
 done
 
-(( SYNC )) && "$ROOT/tooling/ios/sync-to-mac.sh"
+(( SYNC )) && MAC_DIR="$MAC_WS/src" "$ROOT/tooling/ios/sync-to-mac.sh"
 
 REMOTE_DIR=""
 # The Mac half deletes the defines dir itself when it ends; this is for a failure before it starts.
 cleanup() { [[ -n $REMOTE_DIR && ${STARTED:-0} == 0 ]] && ssh "$MAC_HOST" "rm -rf '$REMOTE_DIR'" || true; }
 trap cleanup EXIT
 
-ENV_PREFIX=""
+ENV_PREFIX="DG_WS=\$HOME/$MAC_WS DG_SIM_SUFFIX=$DG_SIM_SUFFIX MAC_SLOTS=${MAC_SLOTS:-}"
+if [[ -n ${SIM_CONTENT_SIZE:-} ]]; then
+  [[ $SIM_CONTENT_SIZE =~ ^(extra-small|small|medium|large|extra-large|extra-extra-large|extra-extra-extra-large|accessibility-medium|accessibility-large|accessibility-extra-large|accessibility-extra-extra-large|accessibility-extra-extra-extra-large)$ ]] || {
+    echo "unsupported SIM_CONTENT_SIZE: $SIM_CONTENT_SIZE" >&2
+    exit 2
+  }
+  ENV_PREFIX="$ENV_PREFIX SIM_CONTENT_SIZE=$SIM_CONTENT_SIZE"
+fi
 if (( LIVE )); then
   if [[ -z ${SMOKE_URL:-} && -f "$ROOT/tooling/ios/local.env" ]]; then
     SMOKE_URL=$(sed -n 's/^SMOKE_URL=//p' "$ROOT/tooling/ios/local.env" | tail -1)
@@ -56,15 +71,15 @@ if (( LIVE )); then
   printf '{"SMOKE_DIRECT_URL":"%s","SMOKE_DIRECT_TOKEN":"%s"}\n' "$SMOKE_URL" "$TOKEN" |
     ssh "$MAC_HOST" "umask 077; cat > '$REMOTE_DIR/defines.json'; chmod 600 '$REMOTE_DIR/defines.json'"
   unset TOKEN
-  ENV_PREFIX="SMOKE_DEFINES='$REMOTE_DIR/defines.json'"
+  ENV_PREFIX="$ENV_PREFIX SMOKE_DEFINES='$REMOTE_DIR/defines.json'"
 fi
 
 # Detached on the Mac, so a dropped ssh connection doesn't kill the run; followed by polling.
-LOG='~/Workspace/dsh-go/logs/sim-smoke.out'
+LOG="~/$MAC_WS/logs/sim-smoke.out"
 # The Mac's sshd sometimes resets a connection under load: retry the launch (it starts nothing
 # unless the whole command ran), and drop the previous run's log first so it is never read as this one's.
 for try in 1 2 3 4 5; do
-  ssh -o ConnectTimeout=20 "$MAC_HOST" "rm -f $LOG; $ENV_PREFIX nohup zsh ~/Workspace/dsh-go/src/tooling/ios/sim-smoke-mac.zsh ${MAC_ARGS[*]:-} </dev/null >$LOG 2>&1 &" && break
+  ssh -o ConnectTimeout=20 "$MAC_HOST" "mkdir -p ~/$MAC_WS/logs; rm -f $LOG; $ENV_PREFIX nohup $RUNNER zsh ~/$MAC_WS/src/tooling/ios/sim-smoke-mac.zsh ${MAC_ARGS[*]:-} </dev/null >$LOG 2>&1 &" && break
   (( try == 5 )) && { echo "could not start the run on $MAC_HOST" >&2; exit 1; }
   sleep 10
 done

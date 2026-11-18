@@ -10,6 +10,7 @@ import 'package:dsh_app/state/drawer_view_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/session_attention_state.dart';
 import 'package:dsh_app/state/session_created_state.dart';
+import 'package:dsh_app/state/session_folder_sync.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -251,12 +252,57 @@ void main() {
       expect(c.read(drawerViewProvider).folders.map((f) => f.name), ['工作', '阅读']);
     });
 
-    test('a damaged entry starts empty; forgetMissing prunes members', () async {
-      SharedPreferences.setMockInitialValues({'drawer.view.local.local': '{"folders": [{"id": 1}, '});
+    test('an empty-folder default is not persisted as an explicit collapse', () async {
+      const key = 'drawer.view.local.local';
+      SharedPreferences.setMockInitialValues({
+        key: jsonEncode({
+          // As stored after an earlier run: the empty folder's default fold.
+          'folders': [
+            {'id': 'empty', 'name': 'Empty', 'collapsed': true, 'sessions': <String>[]},
+          ],
+        }),
+      });
+      final c = container();
+      final view = c.read(drawerViewProvider.notifier);
+      await view.ready();
+      expect(c.read(drawerViewProvider).byId('empty')!.collapsed, isTrue);
+
+      await view.moveSessions(['a'], 'empty');
+      expect(c.read(drawerViewProvider).byId('empty')!.collapsed, isFalse);
+
+      final prefs = await SharedPreferences.getInstance();
+      final raw = jsonDecode(prefs.getString(key)!) as Map<String, Object?>;
+      expect((raw['folders'] as List).single, isNot(contains('collapsed')));
+
+      c.read(activeHostProvider.notifier).select(const HostRef.ssh('pc'));
+      await c.read(drawerViewProvider.notifier).ready();
+      c.read(activeHostProvider.notifier).select(HostRef.local);
+      await c.read(drawerViewProvider.notifier).ready();
+      expect(c.read(drawerViewProvider).byId('empty')!.collapsed, isFalse);
+      final reloaded = jsonDecode(prefs.getString(key)!) as Map<String, Object?>;
+      expect((reloaded['folders'] as List).single, isNot(contains('collapsed')));
+    });
+
+    test('a damaged entry is backed up and never overwritten as empty success', () async {
+      const key = 'drawer.view.local.local';
+      const damaged = '{"folders": [{"id": 1}, ';
+      SharedPreferences.setMockInitialValues({key: damaged});
       final c = container();
       final view = c.read(drawerViewProvider.notifier);
       await view.ready();
       expect(c.read(drawerViewProvider).loaded, isTrue);
+      expect(c.read(drawerViewProvider).foldersWritable, isFalse);
+      await expectLater(view.createFolder('工作', sessionIds: ['a', 'gone']), throwsA(isA<FolderSyncFailure>()));
+      await view.forgetMissing({'a', 'b'});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(key), damaged);
+      expect(prefs.getString('$key.backup.v1'), damaged);
+    });
+
+    test('never-shared local forgetMissing still prunes known deleted members', () async {
+      final c = container();
+      final view = c.read(drawerViewProvider.notifier);
+      await view.ready();
       final id = await view.createFolder('工作', sessionIds: ['a', 'gone']);
       await view.forgetMissing({'a', 'b'});
       expect(c.read(drawerViewProvider).byId(id)!.sessionIds, ['a']);

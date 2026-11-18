@@ -9,7 +9,7 @@ import '../../common/feature_tile.dart';
 import '../../common/pressable.dart';
 import '../../theme/theme.dart';
 
-/// Three previews in a row, one per [TileStyle], the chosen one ringed in the
+/// One preview per [TileStyle], [perRow] to a row, the chosen one ringed in the
 /// accent:
 ///
 /// ```
@@ -30,6 +30,9 @@ class TileStylePicker extends ConsumerWidget {
 
   static const gap = 12.0;
 
+  /// Previews per row: the styles wrap onto as many rows as they need.
+  static const perRow = 3;
+
   /// Preview tiles' inset from the preview's edges and their gap, as fractions
   /// of its side.
   static const inset = 0.17;
@@ -44,21 +47,31 @@ class TileStylePicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(tileStyleProvider);
+    const styles = TileStyle.values;
     return Padding(
       padding: padding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: gap,
         children: [
-          for (final (i, style) in TileStyle.values.indexed) ...[
-            if (i > 0) const SizedBox(width: gap),
-            Expanded(
-              child: _Option(
-                style: style,
-                selected: style == selected,
-                onTap: () => ref.read(tileStyleProvider.notifier).select(style),
-              ),
+          for (var start = 0; start < styles.length; start += perRow)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = start; i < start + perRow; i++) ...[
+                  if (i > start) const SizedBox(width: gap),
+                  Expanded(
+                    child: i < styles.length
+                        ? _Option(
+                            style: styles[i],
+                            selected: styles[i] == selected,
+                            onTap: () => ref.read(tileStyleProvider.notifier).select(styles[i]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
             ),
-          ],
         ],
       ),
     );

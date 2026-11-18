@@ -52,6 +52,28 @@ Future<void> reSignInDirectWithGoogle(BuildContext context, WidgetRef ref, Direc
 /// The stages a direct host goes through (no host key, no tunnel).
 const directLinkSteps = [HostLinkStep.connect, HostLinkStep.login];
 
+bool _warnForPlainHttp(String text) {
+  final uri = normalizeDirectBaseUrl(text);
+  if (uri == null || uri.scheme != 'http') return false;
+  final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  if (host == 'localhost' || host.endsWith('.local')) return false;
+
+  final octets = host.split('.').map(int.tryParse).toList();
+  if (octets.length == 4 && octets.every((part) => part != null && part >= 0 && part <= 255)) {
+    final (first, second) = (octets[0]!, octets[1]!);
+    return first != 10 &&
+        !(first == 172 && second >= 16 && second <= 31) &&
+        !(first == 192 && second == 168) &&
+        !(first == 127) &&
+        !(first == 100 && second >= 64 && second <= 127);
+  }
+  if (host.contains(':')) {
+    if (host == '::1' || RegExp(r'^(?:fc|fd)[0-9a-f]{2}:').hasMatch(host)) return false;
+    if (RegExp(r'^fe[89ab][0-9a-f]:').hasMatch(host)) return false;
+  }
+  return true;
+}
+
 /// Add or edit a direct-URL host: its address and the `dsh web` launch token
 /// (either field takes the whole `https://host/?token=…` launch link). "测试
 /// 连接" signs in for real; the cookie that buys is saved with the host, so
@@ -61,13 +83,17 @@ const directLinkSteps = [HostLinkStep.connect, HostLinkStep.login];
 /// server's access gate hands back the address and a fresh token, and the
 /// host is tested and saved without typing either.
 class DirectHostFormPage extends ConsumerStatefulWidget {
-  const DirectHostFormPage({super.key, this.existing, this.signInOnly = false});
+  const DirectHostFormPage({super.key, this.existing, this.signInOnly = false, this.initialUrl, this.initialToken});
 
   /// Null to add a new host.
   final DirectHostConfig? existing;
 
   /// Only the Google block (first run); 「手动填写」 shows the rest.
   final bool signInOnly;
+
+  /// Pre-filled from an explicitly pasted launch link; still requires saving.
+  final String? initialUrl;
+  final String? initialToken;
 
   @override
   ConsumerState<DirectHostFormPage> createState() => _DirectHostFormPageState();
@@ -78,8 +104,8 @@ enum _F { signIn, url, token }
 class _DirectHostFormPageState extends ConsumerState<DirectHostFormPage> {
   late final String _id = widget.existing?.id ?? DirectHostConfig.newId();
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
-  late final _url = TextEditingController(text: widget.existing?.baseUrl ?? '');
-  final _token = TextEditingController();
+  late final _url = TextEditingController(text: widget.existing?.baseUrl ?? widget.initialUrl ?? '');
+  late final _token = TextEditingController(text: widget.initialToken ?? '');
   late final _signIn = TextEditingController(text: widget.existing?.signInUrl ?? '');
   late final String _clean;
   late final Listenable _edits = Listenable.merge([_name, _url, _token, _signIn]);
@@ -354,7 +380,11 @@ class _DirectHostFormPageState extends ConsumerState<DirectHostFormPage> {
   }
 
   void _edited(_F field) {
-    if (_errors.containsKey(field)) setState(() => _errors = {..._errors}..remove(field));
+    if (field == _F.url || _errors.containsKey(field)) {
+      setState(() {
+        if (_errors.containsKey(field)) _errors = {..._errors}..remove(field);
+      });
+    }
   }
 
   @override
@@ -365,6 +395,7 @@ class _DirectHostFormPageState extends ConsumerState<DirectHostFormPage> {
     final colors = DshColors.of(context);
     final testing = _test != null;
     final busy = testing || _saving || _signingIn;
+    final warnHttp = _warnForPlainHttp(_url.text);
     final mono = AppType.mono(size: 15, color: scheme.onSurface, height: 1.4);
 
     final page = AppPage.list(
@@ -458,6 +489,23 @@ class _DirectHostFormPageState extends ConsumerState<DirectHostFormPage> {
                           ),
                         ),
                       ),
+                      if (warnHttp)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(AppIcons.warning, size: 18, color: scheme.tertiary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  l10n.directHttpWarning,
+                                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.tertiary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       FormFieldBlock(
                         error: _errors[_F.token],
                         label: l10n.directTokenLabel,

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../../state/artifact_files.dart';
 import '../../../state/artifacts.dart';
 import '../../common/app_sheet.dart';
@@ -232,7 +233,7 @@ class _ArtifactTileState extends ConsumerState<ArtifactTile> {
       _Busy.fetching =>
         _progress == null ? appL10n.chatDownloading : appL10n.chatDownloadingPercent((_progress! * 100).round()),
       _Busy.opening => appL10n.chatOpening,
-      _Busy.saving => appL10n.chatSavingToDownloads,
+      _Busy.saving => isRemoteOnlyPlatform ? appL10n.polishIosSaveToFilesHint : appL10n.chatSavingToDownloads,
       null =>
         _note ??
             artifact.description ??
@@ -423,13 +424,13 @@ enum ArtifactAction {
     ArtifactAction.open => appL10n.commonOpen,
     ArtifactAction.openWith => appL10n.commonOpenWith,
     ArtifactAction.share => appL10n.commonShare,
-    ArtifactAction.save => appL10n.chatSaveToDownloads,
+    ArtifactAction.save => isRemoteOnlyPlatform ? appL10n.polishIosSaveToFiles : appL10n.chatSaveToDownloads,
     ArtifactAction.copyPath => appL10n.chatCopyPath,
   };
 
   String? get hint => switch (this) {
     ArtifactAction.open => appL10n.chatOpenInDefaultApp,
-    ArtifactAction.save => appL10n.chatDownloadsFolderHint,
+    ArtifactAction.save => isRemoteOnlyPlatform ? appL10n.polishIosSaveToFilesHint : appL10n.chatDownloadsFolderHint,
     _ => null,
   };
 }
@@ -507,11 +508,7 @@ Future<ArtifactAction?> showArtifactMenu(
       final dsh = DshColors.of(sheet);
       final actions = [
         if (canFetch && artifactPreviewable(artifact, officeToPdf: officeToPdf)) ArtifactAction.preview,
-        if (canFetch) ...[
-          ArtifactAction.open,
-          ArtifactAction.openWith,
-          ArtifactAction.share,
-        ],
+        if (canFetch) ...[ArtifactAction.open, ArtifactAction.openWith, ArtifactAction.share],
         if (canFetch && !artifact.inPhoneDownloads) ArtifactAction.save,
         ArtifactAction.copyPath,
       ];

@@ -32,6 +32,7 @@ import '../../state/draft_store.dart';
 import '../../state/drawer_view_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/engine_settings_state.dart' show engineSettingsProvider;
+import '../../state/header_ongoing_state.dart';
 import '../../state/hosts_state.dart' show HostKind, activeHostProvider;
 import '../../state/media_generation.dart';
 import '../../state/mention_state.dart';
@@ -68,6 +69,7 @@ import '../settings/media_settings_page.dart' show MediaSettingsPage, showMediaI
 import '../settings/settings_widgets.dart' show SettingsTile;
 import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
 import '../shell/drawer/folder_sheets.dart';
+import '../../state/session_folder_sync.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import '../wallpaper/wallpaper_backdrop.dart';
@@ -398,6 +400,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (current != null) return current;
     if (_creating != null) return null;
     final pendingFolder = ref.read(pendingSessionFolderProvider);
+    if (pendingFolder != null && !ref.read(drawerViewProvider).foldersWritable) {
+      setState(() => _localError = appL10n.folderSyncOffline);
+      return null;
+    }
     final attempt = Object();
     bool ownsCreation() => identical(_creating, attempt) && isCurrent();
     setState(() {
@@ -419,13 +425,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       if (!ownsCreation() || _draftKey != 'new' || ref.read(currentSessionProvider) != null) return null;
       if (ref.read(pendingSessionFolderProvider) != pendingFolder) return null;
       if (pendingFolder != null) {
-        await ref
-            .read(drawerViewProvider.notifier)
-            .moveSessions(
-              [sessionId],
-              pendingFolder,
-              isCurrent: () => ownsCreation() && ref.read(pendingSessionFolderProvider) == pendingFolder,
-            );
+        try {
+          await ref
+              .read(drawerViewProvider.notifier)
+              .moveSessions(
+                [sessionId],
+                pendingFolder,
+                isCurrent: () => ownsCreation() && ref.read(pendingSessionFolderProvider) == pendingFolder,
+              );
+        } on FolderSyncFailure catch (error) {
+          if (!mounted || !ownsCreation() || error.code == 'retired') return null;
+          // The session already exists. Keep/select it instead of creating a
+          // duplicate on retry; classification failure remains visible.
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(folderSyncErrorText(error.code))));
+        }
         if (!ownsCreation() || ref.read(pendingSessionFolderProvider) != pendingFolder) return null;
       }
       final pendingModel = ref.read(pendingModelProvider);
@@ -1111,7 +1124,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       counts: {for (final f in view.folders) f.id: f.sessionIds.length},
       currentFolder: selected,
       anyFiled: selected != null,
-      title: context.l10n.shellFolders,
+      title: context.l10n.viewEmptyChatFolderTitle,
+      description: context.l10n.viewEmptyChatFolderHelp,
+      unfiledLabel: context.l10n.viewEmptyChatFolderUnfiled,
       allowCreate: false,
     );
     if (pick == null || !current()) return;
@@ -1315,6 +1330,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final l10n = context.l10n;
     final sessionId = ref.watch(currentSessionProvider);
     final connAsync = ref.watch(activeConnectionProvider);
+    ref.read(drawerViewProvider.notifier).attachFolderSync();
     final conn = connAsync.value;
     final connected = conn != null;
     final local = ref.watch(activeHostProvider.select((h) => h.kind == HostKind.local));
@@ -1430,6 +1446,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     };
     final approval = chat?.approval;
     final question = chat?.question;
+    // What still runs under a conversation whose own turn has answered: its
+    // subagents and its background jobs (see header_ongoing_state.dart).
+    final ongoing = sessionId == null ? HeaderOngoing.none : ref.watch(headerOngoingProvider(sessionId));
     final status = _status(
       connecting: connAsync.isLoading && conn == null,
       starting: starting,
@@ -1445,6 +1464,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       connection: chat?.connection,
       running: chat?.running ?? false,
       stopping: chat?.stopping ?? false,
+      ongoing: ongoing,
       waiting: approval != null || question != null,
       // The live region reads out what is waiting, or how the turn ended.
       spoken: approval != null
@@ -1556,13 +1576,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                           : null,
                                       onSuggestion: _onSuggestion,
                                       folderPicker: hasFolders
-                                          ? QuietChip(
-                                              icon: AppIcons.folder,
-                                              label: newFolder == null
-                                                  ? context.l10n.shellFolders
-                                                  : context.l10n.shellFolderLabel(newFolder.name),
-                                              trailing: AppIcons.expand,
-                                              onTap: _pickNewChatFolder,
+                                          ? ConstrainedBox(
+                                              constraints: const BoxConstraints(maxWidth: 280),
+                                              child: QuietChip(
+                                                icon: AppIcons.conversations,
+                                                label: newFolder == null
+                                                    ? context.l10n.viewEmptyChatFolderNone
+                                                    : context.l10n.viewEmptyChatFolder(newFolder.name),
+                                                trailing: AppIcons.expand,
+                                                onTap: _pickNewChatFolder,
+                                                onTapHint: context.l10n.viewEmptyChatFolderTitle,
+                                              ),
                                             )
                                           : null,
                                       workspace: workspace == null ? null : workspaceTitle(workspace),
@@ -2001,6 +2025,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     required DshConnectionState? connection,
     required bool running,
     required bool stopping,
+    required HeaderOngoing ongoing,
     required bool waiting,
     String? spoken,
   }) {
@@ -2028,6 +2053,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     }
     if (running) {
       return HeaderStatus(StatusTone.busy, appL10n.chatGenerating, spoken: spoken);
+    }
+    // The turn answered, but subagents or background jobs under this
+    // conversation still work: it is not idle. DSH Web's session row says
+    // 运行中 for the same state, with the counts in its header chips.
+    if (headerOngoingLabel(ongoing) case final ongoingLabel?) {
+      return HeaderStatus(StatusTone.busy, ongoingLabel);
     }
     return HeaderStatus(StatusTone.ok, label, spoken: spoken);
   }

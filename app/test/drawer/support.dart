@@ -63,8 +63,12 @@ bool _emojiLoaded = false;
 Future<void> loadEmojiFont() async {
   if (_emojiLoaded) return;
   _emojiLoaded = true;
-  final file = File('/usr/share/fonts/noto/NotoColorEmoji.ttf');
-  if (!file.existsSync()) return;
+  final candidates = [
+    File('/usr/share/fonts/noto/NotoColorEmoji.ttf'),
+    File('/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'),
+  ];
+  final file = candidates.where((candidate) => candidate.existsSync()).firstOrNull;
+  if (file == null) return;
   final loader = FontLoader('Noto Color Emoji')..addFont(Future.value(ByteData.view(file.readAsBytesSync().buffer)));
   await loader.load();
 }

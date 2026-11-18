@@ -312,8 +312,8 @@ void main() {
           ),
         ],
       );
-      expect(find.text('在「dsh-app」中'), findsOneWidget);
-      final chip = find.ancestor(of: find.text('在「dsh-app」中'), matching: find.byType(InkWell));
+      expect(find.text('工作区：dsh-app'), findsOneWidget);
+      final chip = find.ancestor(of: find.text('工作区：dsh-app'), matching: find.byType(InkWell));
       // Centred under the greeting.
       final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
       expect(tester.getCenter(chip.first).dx, moreOrLessEquals(width / 2, epsilon: 0.5));

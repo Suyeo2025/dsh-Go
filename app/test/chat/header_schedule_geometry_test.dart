@@ -5,6 +5,7 @@
 // gives up the room, so a five-character status still fits where it did.
 
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/features_state.dart' show jobsProvider;
 import 'package:dsh_app/state/header_schedule_state.dart';
 import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
@@ -74,6 +75,7 @@ Future<void> _pump(
         activeConnectionProvider.overrideWithValue(AsyncData<HostConnection?>(fakeConnection)),
         sessionsProvider.overrideWith(FakeSessions.new),
         currentSessionProvider.overrideWith(() => FixedSession('s1')),
+        jobsProvider.overrideWith((ref, id) => const Stream.empty()),
         modelCatalogProvider.overrideWith((ref) async => testCatalog),
         sessionSchedulesProvider.overrideWith((ref, id) async => scheduled.on ? [_task] : const <ScheduleTask>[]),
         scheduleClockProvider.overrideWithValue(() => _now),

@@ -4,8 +4,8 @@
 // - Flat duotone (the default) and minimal geometric are vectors: SVG masters in
 //   assets/tiles/<style>/, turned into paths by tool/make_feature_tiles.py
 //   (feature_tile_shapes.g.dart). Every colour is a tone of the theme's accent.
-// - Glass gradient is the painted set in assets/tiles/glassy/ (288px WebP: 96dp at
-//   3x), turned from the default accent's hue to the current one.
+// - Glass gradient, clay, paper cut and pixel are painted sets in assets/tiles/<style>/
+//   (288px WebP: 96dp at 3x), turned from the default accent's hue to the current one.
 
 import 'dart:math' as math;
 
@@ -52,7 +52,10 @@ class FeatureTile extends ConsumerWidget {
     final TileStyle style = this.style ?? ref.watch(tileStyleProvider);
     final palette = TilePalette.of(context, tint: tint);
     final Widget art = switch (style) {
-      TileStyle.glassy => _GlassTile(kind: kind, size: size, palette: palette),
+      TileStyle.glassy ||
+      TileStyle.clay ||
+      TileStyle.paper ||
+      TileStyle.pixel => _GlassTile(kind: kind, size: size, palette: palette, style: style),
       TileStyle.duotone => _VectorTile(art: DuotoneTiles.of(kind), size: size, palette: palette),
       TileStyle.geometric => _VectorTile(art: GeometricTiles.of(kind), size: size, palette: palette),
     };
@@ -239,23 +242,26 @@ class TilePainter extends CustomPainter {
 }
 
 class _GlassTile extends StatelessWidget {
-  const _GlassTile({required this.kind, required this.size, required this.palette});
+  const _GlassTile({required this.kind, required this.size, required this.palette, this.style = TileStyle.glassy});
 
   final FeatureKind kind;
   final double size;
   final TilePalette palette;
+
+  /// Which painted set.
+  final TileStyle style;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 3;
     Widget image = Image.asset(
-      GlassTint.asset(kind),
+      GlassTint.asset(kind, style),
       width: size,
       height: size,
       // Decode at the drawn size: one 288px master serves every size.
       cacheWidth: math.min(GlassTint.assetPixels, (size * dpr).ceil()),
-      filterQuality: FilterQuality.medium,
+      filterQuality: style == TileStyle.pixel ? FilterQuality.none : FilterQuality.medium,
       excludeFromSemantics: true,
       gaplessPlayback: true,
     );
@@ -274,7 +280,10 @@ abstract final class GlassTint {
   /// Width and height of the masters: 96dp at 3x.
   static const assetPixels = 288;
 
-  static String asset(FeatureKind kind) => 'assets/tiles/glassy/${kind.name}.webp';
+  /// [style] is a painted one ([TileStyle.painted]); every painted set is drawn in the default
+  /// accent, at [assetPixels].
+  static String asset(FeatureKind kind, [TileStyle style = TileStyle.glassy]) =>
+      'assets/tiles/${style.name}/${kind.name}.webp';
 
   /// The colour the set was painted to, per brightness: the default accent's
   /// `primary` (what [TilePalette.ink] is for it).

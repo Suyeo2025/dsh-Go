@@ -1,16 +1,20 @@
 // 设置 › 主题 › 壁纸: the user's own wallpaper (lib/wallpaper/custom_wallpaper.dart), whether it's
 // the one in use, and the picture baked for the screen it's on.
 
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show Brightness;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../performance/performance_state.dart';
+import '../wallpaper/builtin_wallpaper.dart';
 import '../wallpaper/custom_wallpaper.dart';
 import '../wallpaper/wallpaper_import.dart';
 import '../wallpaper/wallpaper_render.dart';
 
+export '../wallpaper/builtin_wallpaper.dart' show BuiltinWallpaper;
 export '../wallpaper/wallpaper_import.dart' show LaunchImportProblem;
 
 final wallpaperImportProvider = Provider<WallpaperImport>((ref) => WallpaperImport());
@@ -36,6 +40,23 @@ class CustomWallpaperController extends AsyncNotifier<CustomWallpaper?> {
   Future<LaunchImportProblem?> choose() async {
     final previous = await _current;
     final (wallpaper, problem) = await ref.read(wallpaperImportProvider).pick(previous: previous);
+    if (wallpaper == null) return problem ?? LaunchImportProblem.unreadable;
+    await _store(wallpaper);
+    return null;
+  }
+
+  /// A wallpaper that comes with the app, imported like a picked photo (a copy in the wallpaper
+  /// folder, the look of the previous one kept); it becomes the wallpaper in use.
+  Future<LaunchImportProblem?> chooseBuiltin(BuiltinWallpaper builtin) async {
+    final previous = await _current;
+    final Uint8List bytes;
+    try {
+      final data = await rootBundle.load(builtin.asset);
+      bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } catch (_) {
+      return LaunchImportProblem.unreadable;
+    }
+    final (wallpaper, problem) = await ref.read(wallpaperImportProvider).keep(Stream.value(bytes), previous: previous);
     if (wallpaper == null) return problem ?? LaunchImportProblem.unreadable;
     await _store(wallpaper);
     return null;

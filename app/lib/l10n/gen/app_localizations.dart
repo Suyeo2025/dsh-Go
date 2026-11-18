@@ -6338,6 +6338,12 @@ abstract class L10n {
   /// **'生成中'**
   String get chatGenerating;
 
+  /// No description provided for @chatJobsRunningCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个后台任务运行中'**
+  String chatJobsRunningCount(int count);
+
   /// No description provided for @chatGoToSettings.
   ///
   /// In zh, this message translates to:
@@ -12992,6 +12998,66 @@ abstract class L10n {
   /// **'对话'**
   String get fileChatFallback;
 
+  /// No description provided for @folderSyncLocalPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类暂存本机，连接后将检查此主机是否支持共享同步。'**
+  String get folderSyncLocalPending;
+
+  /// No description provided for @folderSyncLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'此主机暂不支持共享对话分类，修改仅保存在本机。'**
+  String get folderSyncLocal;
+
+  /// No description provided for @folderSyncChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查共享对话分类…'**
+  String get folderSyncChecking;
+
+  /// No description provided for @folderSyncShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类通过此主机同步。'**
+  String get folderSyncShared;
+
+  /// No description provided for @folderSyncOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接断开时，对话分类仅供查看。重新连接后可修改。'**
+  String get folderSyncOffline;
+
+  /// No description provided for @folderSyncForbidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前连接无权访问共享对话分类，请以主机所有者身份连接。'**
+  String get folderSyncForbidden;
+
+  /// No description provided for @folderSyncConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他设备修改了对话分类，已刷新为最新版本，请重新操作。'**
+  String get folderSyncConflict;
+
+  /// No description provided for @folderSyncIdentityChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接到了另一台主机，现显示其对话分类；未再次导入原有分类。'**
+  String get folderSyncIdentityChanged;
+
+  /// No description provided for @folderSyncFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类同步失败，已保留原有数据。请重试以读取主机版本。'**
+  String get folderSyncFailed;
+
+  /// No description provided for @folderSyncRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试同步'**
+  String get folderSyncRetry;
+
   /// No description provided for @fontTitle.
   ///
   /// In zh, this message translates to:
@@ -16195,6 +16261,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'更换'**
   String get nearbyChange;
+
+  /// 用户主动点击后粘贴 DSH 启动链接。
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴启动链接'**
+  String get directPasteLaunchLink;
+
+  /// 用户请求粘贴但剪贴板为空时显示。
+  ///
+  /// In zh, this message translates to:
+  /// **'剪贴板里没有内容。'**
+  String get directClipboardEmpty;
+
+  /// 剪贴板内容不是 DSH 启动链接时显示。
+  ///
+  /// In zh, this message translates to:
+  /// **'剪贴板里没有有效的 DSH 启动链接。'**
+  String get directClipboardInvalid;
+
+  /// 剪贴板无法读取时显示。
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取剪贴板，请手动填写网址和 token。'**
+  String get directClipboardUnavailable;
+
+  /// 非本地 HTTP 主机的非阻断提示；仍允许保存。
+  ///
+  /// In zh, this message translates to:
+  /// **'HTTP 连接未加密。仅在可信的本地网络中使用；仍可保存。'**
+  String get directHttpWarning;
 
   /// No description provided for @performanceTitle.
   ///
@@ -22988,6 +23084,78 @@ abstract class L10n {
   /// **'第 {index} 张'**
   String plugViewGalleryPicture(int index);
 
+  /// No description provided for @polishIosSaveToFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'存到「文件」App'**
+  String get polishIosSaveToFiles;
+
+  /// No description provided for @polishIosSaveToFilesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'存进「文件」App › DSH Go'**
+  String get polishIosSaveToFilesHint;
+
+  /// No description provided for @polishIosSavedToFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存到「文件」App › DSH Go › {name}'**
+  String polishIosSavedToFiles(String name);
+
+  /// 设备本地 iOS 隐私设置分组
+  ///
+  /// In zh, this message translates to:
+  /// **'此设备'**
+  String get privacyIosSection;
+
+  /// 在 iOS 应用切换器中显示隐私遮罩
+  ///
+  /// In zh, this message translates to:
+  /// **'切换应用时隐藏内容'**
+  String get privacyIosBackgroundMask;
+
+  /// iOS 应用切换器隐私遮罩的说明
+  ///
+  /// In zh, this message translates to:
+  /// **'在应用切换器中遮住屏幕内容'**
+  String get privacyIosBackgroundMaskHint;
+
+  /// 隐藏当前打开会话以外的标题
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏其他会话标题'**
+  String get privacyIosHideTitles;
+
+  /// iOS 会话标题隐私说明
+  ///
+  /// In zh, this message translates to:
+  /// **'会话列表中隐藏当前会话以外的标题'**
+  String get privacyIosHideTitlesHint;
+
+  /// 打开应用时要求设备验证
+  ///
+  /// In zh, this message translates to:
+  /// **'打开应用时需要验证'**
+  String get privacyIosAppLock;
+
+  /// iOS 应用锁行为说明
+  ///
+  /// In zh, this message translates to:
+  /// **'打开应用或离开一分钟后返回时验证'**
+  String get privacyIosAppLockHint;
+
+  /// 设备验证不可用时显示
+  ///
+  /// In zh, this message translates to:
+  /// **'请先为设备设置密码，再使用应用锁'**
+  String get privacyIosAppLockUnavailable;
+
+  /// 应用锁验证按钮文案
+  ///
+  /// In zh, this message translates to:
+  /// **'解锁 DSH Go'**
+  String get privacyIosUnlock;
+
   /// No description provided for @pushTitle.
   ///
   /// In zh, this message translates to:
@@ -22997,7 +23165,7 @@ abstract class L10n {
   /// No description provided for @pushDescription.
   ///
   /// In zh, this message translates to:
-  /// **'App 在后台或没打开时，由你服务器上的推送服务（DSH Watch bridge）提醒你：回复完成、等你审批、等你回答。点通知会打开对应的对话。'**
+  /// **'先在服务器运行 dsh-watch-bridge 并配对；随后可接收回复、审批和问题提醒，Live Activity 也能远程更新。点通知打开对应对话。'**
   String get pushDescription;
 
   /// No description provided for @pushBridgeLabel.
@@ -23033,7 +23201,7 @@ abstract class L10n {
   /// No description provided for @pushEnableFooter.
   ///
   /// In zh, this message translates to:
-  /// **'开启时，这台手机用已登录的 DSH 会话向推送服务证明是你本人；推送服务只校验这一次，不保存它。审批不会在通知里直接放行，要打开 App 在对话里处理。'**
+  /// **'这台手机用已登录的 DSH 会话证明是你本人；推送服务只校验一次，不会保存会话。解锁后，普通审批可在通知里允许或拒绝；高风险审批需打开 App 处理。'**
   String get pushEnableFooter;
 
   /// No description provided for @pushUseLink.
@@ -28508,6 +28676,138 @@ abstract class L10n {
   /// **'在「{path}」里调整'**
   String shellQuickPanelHint(String path);
 
+  /// No description provided for @sidebarClassificationChatCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value}，对话分类，{count} 个对话'**
+  String sidebarClassificationChatCount(String value, int count);
+
+  /// No description provided for @sidebarClassifications.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类'**
+  String get sidebarClassifications;
+
+  /// No description provided for @sidebarUnclassifiedChats.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分类对话'**
+  String get sidebarUnclassifiedChats;
+
+  /// No description provided for @sidebarClassificationsScoped.
+  ///
+  /// In zh, this message translates to:
+  /// **'此工作区内的对话分类'**
+  String get sidebarClassificationsScoped;
+
+  /// No description provided for @sidebarScopeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览范围'**
+  String get sidebarScopeTitle;
+
+  /// No description provided for @sidebarWorkspaceScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作区：{value}'**
+  String sidebarWorkspaceScope(String value);
+
+  /// No description provided for @sidebarScopeSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览范围：{value}，选择范围'**
+  String sidebarScopeSemantics(String value);
+
+  /// No description provided for @sidebarScopeHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择工作区：仅看其中的对话，新对话也在这里创建。已有对话和工作目录不变。'**
+  String get sidebarScopeHelp;
+
+  /// No description provided for @sidebarAllChatsContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'新对话使用此主机默认工作位置'**
+  String get sidebarAllChatsContext;
+
+  /// No description provided for @sidebarManualSortHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动排序只调整此工作区内未分类对话的顺序；分类内的对话仍按最近更新排列。'**
+  String get sidebarManualSortHelp;
+
+  /// No description provided for @sidebarNewClassification.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建分类'**
+  String get sidebarNewClassification;
+
+  /// No description provided for @sidebarManageClassifications.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理分类'**
+  String get sidebarManageClassifications;
+
+  /// No description provided for @sidebarEditClassification.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑分类'**
+  String get sidebarEditClassification;
+
+  /// No description provided for @sidebarDeleteClassification.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除分类'**
+  String get sidebarDeleteClassification;
+
+  /// No description provided for @sidebarClassificationNameExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有同名分类'**
+  String get sidebarClassificationNameExists;
+
+  /// No description provided for @sidebarAssignClassification.
+  ///
+  /// In zh, this message translates to:
+  /// **'移入分类'**
+  String get sidebarAssignClassification;
+
+  /// No description provided for @sidebarClassificationAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'归类'**
+  String get sidebarClassificationAction;
+
+  /// No description provided for @sidebarRemoveClassification.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消归类'**
+  String get sidebarRemoveClassification;
+
+  /// No description provided for @sidebarClassificationKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位对话分类：{value}'**
+  String sidebarClassificationKey(String value);
+
+  /// No description provided for @sidebarClassificationDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除分类“{value}”'**
+  String sidebarClassificationDeleted(String value);
+
+  /// No description provided for @sidebarClassificationAssigned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移入分类“{value}”'**
+  String sidebarClassificationAssigned(String value);
+
+  /// No description provided for @sidebarClassificationUnassigned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消归类'**
+  String get sidebarClassificationUnassigned;
+
   /// No description provided for @smIpadOutline.
   ///
   /// In zh, this message translates to:
@@ -30668,6 +30968,24 @@ abstract class L10n {
   /// **'玻璃渐变'**
   String get stateTileGlassy;
 
+  /// No description provided for @stateTileClay.
+  ///
+  /// In zh, this message translates to:
+  /// **'立体黏土'**
+  String get stateTileClay;
+
+  /// No description provided for @stateTilePaper.
+  ///
+  /// In zh, this message translates to:
+  /// **'纸艺'**
+  String get stateTilePaper;
+
+  /// No description provided for @stateTilePixel.
+  ///
+  /// In zh, this message translates to:
+  /// **'像素'**
+  String get stateTilePixel;
+
   /// No description provided for @stateUiNative.
   ///
   /// In zh, this message translates to:
@@ -32543,7 +32861,7 @@ abstract class L10n {
   /// No description provided for @viewEmptyWorkspace.
   ///
   /// In zh, this message translates to:
-  /// **'在「{value}」中'**
+  /// **'工作区：{value}'**
   String viewEmptyWorkspace(String value);
 
   /// No description provided for @viewEmptySwitchWorkspace.
@@ -32551,6 +32869,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'切换工作区'**
   String get viewEmptySwitchWorkspace;
+
+  /// No description provided for @viewEmptyChatFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类：{name}'**
+  String viewEmptyChatFolder(String name);
+
+  /// No description provided for @viewEmptyChatFolderNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类：未分类'**
+  String get viewEmptyChatFolderNone;
+
+  /// No description provided for @viewEmptyChatFolderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话分类'**
+  String get viewEmptyChatFolderTitle;
+
+  /// No description provided for @viewEmptyChatFolderHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择侧边栏中的对话分类，不会改变工作区或移动文件。'**
+  String get viewEmptyChatFolderHelp;
+
+  /// No description provided for @viewEmptyChatFolderUnfiled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分类'**
+  String get viewEmptyChatFolderUnfiled;
 
   /// No description provided for @viewScheduleTitle.
   ///
@@ -34291,6 +34639,36 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'背景,背景图,聊天背景,自定义背景,换背景,模糊,壁纸图片'**
   String get searchKwWallpaper;
+
+  /// 壁纸设置里随 App 附带的几张壁纸那一行的标题。
+  ///
+  /// In zh, this message translates to:
+  /// **'内置壁纸'**
+  String get wallpaperBuiltin;
+
+  /// 内置壁纸：清晨薄雾里的海面。
+  ///
+  /// In zh, this message translates to:
+  /// **'晨雾'**
+  String get wallpaperBuiltinMistSea;
+
+  /// 内置壁纸：夜里的深海与鲸影。
+  ///
+  /// In zh, this message translates to:
+  /// **'深海'**
+  String get wallpaperBuiltinDeepOcean;
+
+  /// 内置壁纸：抽象的流动玻璃。
+  ///
+  /// In zh, this message translates to:
+  /// **'流光'**
+  String get wallpaperBuiltinLiquidGlass;
+
+  /// 内置壁纸：夜海上的极光。
+  ///
+  /// In zh, this message translates to:
+  /// **'极光'**
+  String get wallpaperBuiltinAurora;
 
   /// No description provided for @webTitle.
   ///

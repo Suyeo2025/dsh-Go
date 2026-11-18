@@ -3608,6 +3608,17 @@ class L10nEn extends L10n {
   String get chatGenerating => 'Generating';
 
   @override
+  String chatJobsRunningCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count background jobs running',
+      one: '1 background job running',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get chatGoToSettings => 'Open settings';
 
   @override
@@ -7490,6 +7501,40 @@ class L10nEn extends L10n {
   String get fileChatFallback => 'chat';
 
   @override
+  String get folderSyncLocalPending =>
+      'Chat folders are on this device for now. Connect to check whether this host supports sharing.';
+
+  @override
+  String get folderSyncLocal => 'This host does not support shared chat folders yet. Changes stay on this device.';
+
+  @override
+  String get folderSyncChecking => 'Checking shared chat folders…';
+
+  @override
+  String get folderSyncShared => 'Chat folders sync through this host.';
+
+  @override
+  String get folderSyncOffline => 'Chat folders are read-only while disconnected. Reconnect to make changes.';
+
+  @override
+  String get folderSyncForbidden => 'This connection cannot access shared chat folders. Connect as the host owner.';
+
+  @override
+  String get folderSyncConflict =>
+      'Chat folders changed on another device. The latest version was loaded; please try your change again.';
+
+  @override
+  String get folderSyncIdentityChanged =>
+      'This is a different host. Its chat folders are shown; your previous folders were not imported again.';
+
+  @override
+  String get folderSyncFailed =>
+      'Chat folders could not be synced. Your saved folders were kept. Retry to load the host’s version.';
+
+  @override
+  String get folderSyncRetry => 'Retry sync';
+
+  @override
   String get fontTitle => 'Font';
 
   @override
@@ -9301,6 +9346,22 @@ class L10nEn extends L10n {
 
   @override
   String get nearbyChange => 'Change';
+
+  @override
+  String get directPasteLaunchLink => 'Paste launch link';
+
+  @override
+  String get directClipboardEmpty => 'The clipboard is empty.';
+
+  @override
+  String get directClipboardInvalid => 'No valid DSH launch link found in the clipboard.';
+
+  @override
+  String get directClipboardUnavailable => 'Can’t read the clipboard. Enter the URL and token yourself.';
+
+  @override
+  String get directHttpWarning =>
+      'HTTP connections are unencrypted. Use only on a trusted local network; you can still save this host.';
 
   @override
   String get performanceTitle => 'Performance';
@@ -13172,11 +13233,49 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get polishIosSaveToFiles => 'Save to Files';
+
+  @override
+  String get polishIosSaveToFilesHint => 'Saved in Files › DSH Go';
+
+  @override
+  String polishIosSavedToFiles(String name) {
+    return 'Saved to Files › DSH Go › $name';
+  }
+
+  @override
+  String get privacyIosSection => 'On this device';
+
+  @override
+  String get privacyIosBackgroundMask => 'Hide app when switching apps';
+
+  @override
+  String get privacyIosBackgroundMaskHint => 'Cover the screen in the app switcher';
+
+  @override
+  String get privacyIosHideTitles => 'Hide other chat titles';
+
+  @override
+  String get privacyIosHideTitlesHint => 'Hide titles in the chat list, except the open chat';
+
+  @override
+  String get privacyIosAppLock => 'Require Face ID or passcode';
+
+  @override
+  String get privacyIosAppLockHint => 'Authenticate when opening the app or returning after a minute';
+
+  @override
+  String get privacyIosAppLockUnavailable => 'Set a device passcode to use app lock';
+
+  @override
+  String get privacyIosUnlock => 'Unlock DSH Go';
+
+  @override
   String get pushTitle => 'Push notifications';
 
   @override
   String get pushDescription =>
-      'When the app is in the background or closed, the push bridge on your server (DSH Watch bridge) tells you when a reply is done, an approval is waiting or a question is waiting. Tapping one opens the chat.';
+      'Run dsh-watch-bridge on your server and pair it to receive reply, approval and question alerts; Live Activity can also update remotely. Tap a notification to open its chat.';
 
   @override
   String get pushBridgeLabel => 'Push bridge address';
@@ -13195,7 +13294,7 @@ class L10nEn extends L10n {
 
   @override
   String get pushEnableFooter =>
-      'This phone proves it\'s you to the bridge with its signed-in DSH session; the bridge checks it once and doesn\'t keep it. Approvals are never granted from a notification: open the app and handle them in the chat.';
+      'This phone proves it\'s you with its signed-in DSH session; the bridge checks it once and doesn\'t keep it. After unlocking, ordinary approvals can be allowed or rejected from a notification. High-risk approvals must be handled in the app.';
 
   @override
   String get pushUseLink => 'Use a pairing link instead';
@@ -16432,6 +16531,87 @@ class L10nEn extends L10n {
   }
 
   @override
+  String sidebarClassificationChatCount(String value, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count chats', one: '1 chat');
+    return '$value, chat category, $_temp0';
+  }
+
+  @override
+  String get sidebarClassifications => 'Chat categories';
+
+  @override
+  String get sidebarUnclassifiedChats => 'Unclassified chats';
+
+  @override
+  String get sidebarClassificationsScoped => 'Chat categories in this workspace';
+
+  @override
+  String get sidebarScopeTitle => 'Browse chats';
+
+  @override
+  String sidebarWorkspaceScope(String value) {
+    return 'Workspace: $value';
+  }
+
+  @override
+  String sidebarScopeSemantics(String value) {
+    return 'Browsing $value, choose scope';
+  }
+
+  @override
+  String get sidebarScopeHelp =>
+      'Choose a workspace to view its chats and start new ones there. Existing chats and working locations stay unchanged.';
+
+  @override
+  String get sidebarAllChatsContext => 'New chats use this host’s default working location';
+
+  @override
+  String get sidebarManualSortHelp =>
+      'Manual order applies only to unclassified chats in this workspace. Classified chats still follow latest activity.';
+
+  @override
+  String get sidebarNewClassification => 'New category';
+
+  @override
+  String get sidebarManageClassifications => 'Manage categories';
+
+  @override
+  String get sidebarEditClassification => 'Edit category';
+
+  @override
+  String get sidebarDeleteClassification => 'Delete category';
+
+  @override
+  String get sidebarClassificationNameExists => 'A category with this name already exists';
+
+  @override
+  String get sidebarAssignClassification => 'Move to category';
+
+  @override
+  String get sidebarClassificationAction => 'Category';
+
+  @override
+  String get sidebarRemoveClassification => 'Remove from category';
+
+  @override
+  String sidebarClassificationKey(String value) {
+    return 'Locate chat category: $value';
+  }
+
+  @override
+  String sidebarClassificationDeleted(String value) {
+    return 'Deleted category “$value”';
+  }
+
+  @override
+  String sidebarClassificationAssigned(String value) {
+    return 'Moved to category “$value”';
+  }
+
+  @override
+  String get sidebarClassificationUnassigned => 'Removed from category';
+
+  @override
   String get smIpadOutline => 'Sidebar outline';
 
   @override
@@ -17550,6 +17730,15 @@ class L10nEn extends L10n {
 
   @override
   String get stateTileGlassy => 'Glass';
+
+  @override
+  String get stateTileClay => 'Clay';
+
+  @override
+  String get stateTilePaper => 'Paper cut';
+
+  @override
+  String get stateTilePixel => 'Pixel';
 
   @override
   String get stateUiNative => 'Native';
@@ -18894,11 +19083,29 @@ class L10nEn extends L10n {
 
   @override
   String viewEmptyWorkspace(String value) {
-    return 'In “$value”';
+    return 'Workspace: $value';
   }
 
   @override
   String get viewEmptySwitchWorkspace => 'Switch workspace';
+
+  @override
+  String viewEmptyChatFolder(String name) {
+    return 'Chat folder: $name';
+  }
+
+  @override
+  String get viewEmptyChatFolderNone => 'Chat folder: Unfiled';
+
+  @override
+  String get viewEmptyChatFolderTitle => 'Chat folder';
+
+  @override
+  String get viewEmptyChatFolderHelp =>
+      'Choose a chat folder from the sidebar. This organizes chats without changing the workspace or moving files.';
+
+  @override
+  String get viewEmptyChatFolderUnfiled => 'Unfiled';
 
   @override
   String get viewScheduleTitle => 'Automations';
@@ -19955,6 +20162,21 @@ class L10nEn extends L10n {
 
   @override
   String get searchKwWallpaper => 'background,background image,chat background,custom background,backdrop,blur,photo';
+
+  @override
+  String get wallpaperBuiltin => 'Built-in wallpapers';
+
+  @override
+  String get wallpaperBuiltinMistSea => 'Morning mist';
+
+  @override
+  String get wallpaperBuiltinDeepOcean => 'Deep sea';
+
+  @override
+  String get wallpaperBuiltinLiquidGlass => 'Liquid glass';
+
+  @override
+  String get wallpaperBuiltinAurora => 'Aurora';
 
   @override
   String get webTitle => 'DSH Web';

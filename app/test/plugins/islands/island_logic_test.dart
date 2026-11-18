@@ -21,6 +21,10 @@ void main() {
         '{"t":"ready","slot":"settings.section","cell":"pet","release":"0.2.1-rc.2","found":2}',
       );
       expect(ready, isA<IslandReady>().having((m) => m.found, 'found', 2).having((m) => m.cell, 'cell', 'pet'));
+      expect(
+        parseIslandMessage('{"t":"stage","stage":"navLookup"}'),
+        isA<IslandStage>().having((m) => m.stage, 'stage', 'navLookup'),
+      );
       expect(parseIslandMessage('{"t":"size","h":212.5}'), isA<IslandSize>().having((m) => m.height, 'h', 212.5));
       final hit = parseIslandMessage('{"t":"hit","rects":[[10,20,30,40],[0,0,0,5]],"dpr":2.6}') as IslandHit;
       expect(hit.rects, [const Rect.fromLTWH(10, 20, 30, 40)]); // empty boxes dropped
@@ -32,8 +36,22 @@ void main() {
       IslandFailure? f(String raw) => (parseIslandMessage(raw) as IslandGaveUp?)?.failure;
       expect(f('{"t":"empty","slot":"x","code":"slot-missing"}'), IslandFailure.slotMissing);
       expect(f('{"t":"empty","slot":"x","code":"empty"}'), IslandFailure.empty);
+      expect(
+        f('{"t":"empty","slot":"plugins.bundle.config","code":"slot-missing","detail":"absent"}'),
+        IslandFailure.absent,
+      );
+      expect(
+        f('{"t":"empty","slot":"plugins.bundle.config","code":"slot-missing"}'),
+        IslandFailure.slotMissing,
+      );
+      expect(
+        f('{"t":"empty","slot":"settings.section","code":"slot-missing","detail":"absent"}'),
+        IslandFailure.slotMissing,
+      );
       expect(f('{"t":"error","slot":"x","code":"boot"}'), IslandFailure.boot);
       expect(f('{"t":"error","slot":"x","code":"whatever"}'), IslandFailure.crash);
+      expect(IslandFailure.absent.hasWebFallback, isFalse);
+      expect(IslandFailure.slotMissing.hasWebFallback, isTrue);
     });
 
     test('untrusted input is dropped, not trusted', () {
@@ -62,7 +80,7 @@ void main() {
     final book = IslandRecipeBook.parse(File('assets/islands/recipes.json').readAsStringSync());
 
     test('the shipped book reads', () {
-      expect(book.release, '0.2.1-rc.5');
+      expect(book.release, '0.2.2-rc.3');
       expect(book.officialSettings, containsAll(['general', 'models']));
       expect(book.recipeFor('settings.section')!.stretch, IslandStretch.scroller);
       expect(book.recipeFor('main')!.stretch, IslandStretch.child);
@@ -177,6 +195,7 @@ void main() {
       expect(IslandBudgetRules.memoryFor(IslandFailure.empty), IslandBudgetRules.failureMemory);
       expect(IslandBudgetRules.memoryFor(IslandFailure.timeout), IslandBudgetRules.transientFailureMemory);
       expect(IslandBudgetRules.memoryFor(IslandFailure.load), IslandBudgetRules.transientFailureMemory);
+      expect(IslandBudgetRules.memoryFor(IslandFailure.absent), isNull);
       expect(IslandBudgetRules.memoryFor(IslandFailure.evicted), isNull);
       expect(IslandBudgetRules.memoryFor(IslandFailure.renderer), isNull);
     });

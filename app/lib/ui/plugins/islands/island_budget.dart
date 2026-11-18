@@ -53,7 +53,7 @@ abstract final class IslandBudgetRules {
   static Duration? memoryFor(IslandFailure failure) => switch (failure) {
     IslandFailure.slotMissing || IslandFailure.empty || IslandFailure.boot => failureMemory,
     IslandFailure.timeout || IslandFailure.load || IslandFailure.crash => transientFailureMemory,
-    IslandFailure.evicted || IslandFailure.renderer => null,
+    IslandFailure.absent || IslandFailure.evicted || IslandFailure.renderer => null,
   };
 }
 

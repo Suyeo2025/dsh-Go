@@ -2,9 +2,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../state/session_attention_state.dart';
+import '../../../state/privacy_state.dart';
+import '../../../platform/platform_caps.dart';
 import '../../common/status_dot.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
@@ -15,7 +18,7 @@ import '../sessions_drawer.dart' show sessionSelectionColor;
 /// most: what it waits for (待确认 / 待回答), a breathing dot while it works,
 /// or a quiet dot when it moved on since it was last seen. In multi-select a
 /// check slides in before the title.
-class SessionTile extends StatelessWidget {
+class SessionTile extends ConsumerWidget {
   const SessionTile({
     super.key,
     required this.title,
@@ -71,8 +74,10 @@ class SessionTile extends StatelessWidget {
   static const dot = 7.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final hideTitle = isRemoteOnlyPlatform && ref.watch(privacyProvider.select((p) => p.hideSessionTitles)) && !current;
+    final displayTitle = privacyMaskedTitle(hideTitle, title);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
@@ -89,7 +94,7 @@ class SessionTile extends StatelessWidget {
       _ => null,
     };
     final label = [
-      title,
+      displayTitle,
       ?pending?.label,
       if (pending == null && running) l10n.shellCurrentlyRunning,
       if (pending == null && !running && unread) l10n.shellUnread,
@@ -135,7 +140,7 @@ class SessionTile extends StatelessWidget {
                 _CheckSlot(selecting: selecting, selected: selected),
                 Expanded(
                   child: Text(
-                    title,
+                    displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(

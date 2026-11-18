@@ -40,7 +40,10 @@ void main() {
   }
 
   List<Map<String, Object?>> messages(Map<String, Object?> out) =>
-      (out['messages']! as List).cast<Map<String, Object?>>();
+      (out['messages']! as List)
+          .cast<Map<String, Object?>>()
+          .where((message) => message['t'] != 'stage')
+          .toList();
 
   /// `ready` for [cell], and the outlet the island shows draws [content].
   void opened(Map<String, Object?> out, {required String cell, required String content}) {
@@ -55,7 +58,10 @@ void main() {
   void fellBack(Map<String, Object?> out) {
     final said = messages(out);
     expect(said.map((m) => m['t']), ['empty'], reason: '${out['trace']}');
-    expect(said.single['detail'], 'navigation');
+    expect(
+      said.single['detail'],
+      anyOf('navigation', startsWith('navMiss:'), startsWith('clickedNotMounted:')),
+    );
   }
 
   group('a sidebar panel (main)', () {

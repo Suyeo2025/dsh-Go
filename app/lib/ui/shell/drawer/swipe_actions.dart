@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../../platform/platform_caps.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 
@@ -338,7 +339,7 @@ class _Keys extends StatelessWidget {
                 color: scheme.surfaceContainerHighest,
                 onColor: scheme.onSurface,
                 icon: AppIcons.moveToFolder,
-                label: l10n.smUiFolder,
+                label: isRemoteOnlyPlatform ? l10n.sidebarClassificationAction : l10n.smUiFolder,
                 onTap: onFolder,
               ),
             _SwipeKey(
@@ -431,7 +432,12 @@ class _HoverKeys extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             key(pinned ? AppIcons.pinActive : AppIcons.pin, pinned ? l10n.shellUnpin : l10n.commonPin, onPin),
-            if (onFolder case final onFolder?) key(AppIcons.moveToFolder, l10n.smUiFolder, onFolder),
+            if (onFolder case final onFolder?)
+              key(
+                AppIcons.moveToFolder,
+                isRemoteOnlyPlatform ? l10n.sidebarClassificationAction : l10n.smUiFolder,
+                onFolder,
+              ),
             key(AppIcons.archive, l10n.shellArchive, onArchive),
           ],
         ),

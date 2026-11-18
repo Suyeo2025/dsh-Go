@@ -1,0 +1,6 @@
+"NSCameraUsageDescription" = "DSH Go 使用相机拍摄照片，作为图片发送到对话中。";
+"NSLocalNetworkUsageDescription" = "DSH Go 用来连接你在局域网中运行的 DSH 主机。";
+"NSMicrophoneUsageDescription" = "DSH Go 使用麦克风录下语音，并发送到你的 DSH 主机转成文字。";
+"NSPhotoLibraryAddUsageDescription" = "DSH Go 将你选择保存的图片和视频存入相册。";
+"NSPhotoLibraryUsageDescription" = "DSH Go 从相册读取你选择作为对话附件的照片。";
+"NSFaceIDUsageDescription" = "使用面容 ID 或设备密码解锁 DSH Go。";

@@ -1,0 +1,12 @@
+{
+  "folderSyncLocalPending": "对话分类暂存本机，连接后将检查此主机是否支持共享同步。",
+  "folderSyncLocal": "此主机暂不支持共享对话分类，修改仅保存在本机。",
+  "folderSyncChecking": "正在检查共享对话分类…",
+  "folderSyncShared": "对话分类通过此主机同步。",
+  "folderSyncOffline": "连接断开时，对话分类仅供查看。重新连接后可修改。",
+  "folderSyncForbidden": "当前连接无权访问共享对话分类，请以主机所有者身份连接。",
+  "folderSyncConflict": "其他设备修改了对话分类，已刷新为最新版本，请重新操作。",
+  "folderSyncIdentityChanged": "连接到了另一台主机，现显示其对话分类；未再次导入原有分类。",
+  "folderSyncFailed": "对话分类同步失败，已保留原有数据。请重试以读取主机版本。",
+  "folderSyncRetry": "重试同步"
+}
