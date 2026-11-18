@@ -88,8 +88,12 @@ void main() {
       expect(device.isWkWebView, isFalse);
       expect(maxLiveIslands(device), 1);
       final spec = IslandSpec(host: HostRef.direct('h'), form: IslandForm.page, slot: 'settings.section', cell: 'x');
-      IslandBudgetSnapshot budget({required bool supported}) =>
-          IslandBudgetSnapshot(supported: supported, max: maxLiveIslands(device), live: const [], allowHost: (_) => true);
+      IslandBudgetSnapshot budget({required bool supported}) => IslandBudgetSnapshot(
+        supported: supported,
+        max: maxLiveIslands(device),
+        live: const [],
+        allowHost: (_) => true,
+      );
       expect(budget(supported: device.totalMem > 0).canOpen(spec), isFalse);
       expect(budget(supported: true).canOpen(spec), isTrue, reason: 'only the missing answer keeps it closed');
     });

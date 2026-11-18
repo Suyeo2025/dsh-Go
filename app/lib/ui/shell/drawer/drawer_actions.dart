@@ -120,24 +120,21 @@ Future<void> _folderUndo(BuildContext context, String text, bool Function() owne
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   Future<void>? restoring;
-  messenger.hideCurrentSnackBar();
-  final notice = messenger.showSnackBar(
-    SnackBar(
-      content: Text(text),
-      persist: false,
-      action: SnackBarAction(
-        label: appL10n.shellUndo,
-        onPressed: () {
-          if (owned()) {
-            restoring = undo().catchError((Object error) {
-              if (owned() && context.mounted) {
-                _toast(messenger, folderSyncErrorText(error is FolderSyncFailure ? error.code : null));
-              }
-            });
+  // Upstream's undo notice: replaces anything shown or queued and lasts
+  // exactly the window, so a later notice also ends this flow's lease.
+  final notice = messenger.showUndoNotice(
+    text,
+    undoLabel: appL10n.shellUndo,
+    window: const Duration(seconds: 4),
+    onUndo: () {
+      if (owned()) {
+        restoring = undo().catchError((Object error) {
+          if (owned() && context.mounted) {
+            _toast(messenger, folderSyncErrorText(error is FolderSyncFailure ? error.code : null));
           }
-        },
-      ),
-    ),
+        });
+      }
+    },
   );
   await notice.closed;
   await restoring;
@@ -213,12 +210,11 @@ Future<void> folderActionsFlow(
       case FolderAction.delete:
         final view = ref.read(drawerViewProvider.notifier);
         final removed = await view.deleteFolder(folder.id, isCurrent: owned);
+
         if (removed == null || !context.mounted || !owned()) return;
         await _folderUndo(
           context,
-          isRemoteOnlyPlatform
-              ? appL10n.sidebarClassificationDeleted(folder.name)
-              : appL10n.shellFolderDeleted(folder.name),
+          isIosApp ? appL10n.sidebarClassificationDeleted(folder.name) : appL10n.shellFolderDeleted(folder.name),
           owned,
           () => view.restoreFolder(removed.$1, removed.$2, isCurrent: owned),
         );
@@ -263,7 +259,7 @@ Future<void> moveToFolderFlow(BuildContext context, WidgetRef ref, List<String> 
     final name = ref.read(drawerViewProvider).byId(target)?.name;
     await _folderUndo(
       context,
-      isRemoteOnlyPlatform
+      isIosApp
           ? name == null
                 ? appL10n.sidebarClassificationUnassigned
                 : appL10n.sidebarClassificationAssigned(name)

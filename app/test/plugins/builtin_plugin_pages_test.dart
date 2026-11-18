@@ -29,7 +29,8 @@ SettingsNamespaceView _ns(String ns) => SettingsNamespaceView.fromJson({
   'revision': 0,
 });
 
-EngineSettings _settings(List<String> namespaces) => EngineSettings(namespaces: {for (final ns in namespaces) ns: _ns(ns)});
+EngineSettings _settings(List<String> namespaces) =>
+    EngineSettings(namespaces: {for (final ns in namespaces) ns: _ns(ns)});
 
 class _Fixed extends EngineSettingsController {
   _Fixed(this.settings);
@@ -45,14 +46,23 @@ void main() {
   group('served pages', () {
     test("DSH Web's order, each opened by the first namespace the host serves", () {
       final served = servedBuiltInPages(
-        _settings(['agent-loop', 'web-deepseek-api', 'subagent-model-selection-settings', 'pwsh-sandbox', 'meow-memory']),
+        _settings([
+          'agent-loop',
+          'web-deepseek-api',
+          'subagent-model-selection-settings',
+          'pwsh-sandbox',
+          'meow-memory',
+        ]),
       );
-      expect([for (final (p, ns) in served) (p.id, ns)], [
-        ('subagent', 'subagent-model-selection-settings'),
-        ('web-search', 'web-deepseek-api'),
-        ('agent-loop', 'agent-loop'),
-        ('shell', 'pwsh-sandbox'),
-      ]);
+      expect(
+        [for (final (p, ns) in served) (p.id, ns)],
+        [
+          ('subagent', 'subagent-model-selection-settings'),
+          ('web-search', 'web-deepseek-api'),
+          ('agent-loop', 'agent-loop'),
+          ('shell', 'pwsh-sandbox'),
+        ],
+      );
     });
 
     test('none while the settings are unknown or the host serves none of them', () {
@@ -64,8 +74,13 @@ void main() {
   testWidgets("the card: DSH Web's names, the app's place for each under it", (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [engineSettingsProvider.overrideWith(() => _Fixed(_settings(['subagent', 'bash-sandbox'])))],
-        child: MaterialApp(theme: buildLightTheme(), home: const Scaffold(body: SingleChildScrollView(child: BuiltInPluginsCard()))),
+        overrides: [
+          engineSettingsProvider.overrideWith(() => _Fixed(_settings(['subagent', 'bash-sandbox']))),
+        ],
+        child: MaterialApp(
+          theme: buildLightTheme(),
+          home: const Scaffold(body: SingleChildScrollView(child: BuiltInPluginsCard())),
+        ),
       ),
     );
     await tester.pump();
@@ -73,7 +88,10 @@ void main() {
     expect(find.text('内置插件'), findsOneWidget);
     final subagent = tester.widget<ListPageRow>(find.byKey(const ValueKey('builtin-plugin|subagent')));
     expect(subagent.title, '子智能体');
-    expect(subagent.subtitle, SettingsIndex.trail(SettingsIndex.entry(SettingsPageId.subagent), appL10n).skip(1).join(' › '));
+    expect(
+      subagent.subtitle,
+      SettingsIndex.trail(SettingsIndex.entry(SettingsPageId.subagent), appL10n).skip(1).join(' › '),
+    );
     expect(subagent.subtitle, endsWith('子代理'));
     expect(tester.widget<ListPageRow>(find.byKey(const ValueKey('builtin-plugin|shell'))).title, '终端');
     expect(find.byKey(const ValueKey('builtin-plugin|web-search')), findsNothing);
@@ -82,8 +100,13 @@ void main() {
   testWidgets('no card without any of them', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [engineSettingsProvider.overrideWith(() => _Fixed(_settings(['meow-memory'])))],
-        child: MaterialApp(theme: buildLightTheme(), home: const Scaffold(body: BuiltInPluginsCard())),
+        overrides: [
+          engineSettingsProvider.overrideWith(() => _Fixed(_settings(['meow-memory']))),
+        ],
+        child: MaterialApp(
+          theme: buildLightTheme(),
+          home: const Scaffold(body: BuiltInPluginsCard()),
+        ),
       ),
     );
     await tester.pump();

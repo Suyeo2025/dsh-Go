@@ -20,19 +20,16 @@ import 'island_messages.dart';
 import 'island_skeleton.dart';
 import 'island_theme.dart';
 
+/// How an island's WebView is drawn before it is ready. Fully see-through would
+/// mean not drawn at all, and on iOS a platform view that isn't drawn leaves the
+/// window and has no size: DSH Web would have nothing to lay itself out for.
+double get _hiddenOpacity => defaultTargetPlatform == TargetPlatform.iOS ? 0.01 : 0;
+
 /// Probe islands: the size DSH Web lays itself out for, off screen.
 abstract final class IslandProbeMetrics {
   static const width = 360.0;
   static const height = 640.0;
 }
-
-/// How a WebView the island keeps out of sight is painted. Android lays a
-/// WebView out whether or not it is painted, so 0 hides it. On iOS an
-/// `Opacity(0)` skips painting the platform view, the WKWebView is never
-/// composited and keeps a 0×0 frame: DSH Web lays itself out for nothing and
-/// no slot ever appears. The least visible alpha keeps it composited, at its
-/// real size, under the skeleton.
-double get islandHiddenOpacity => defaultTargetPlatform == TargetPlatform.iOS ? 1 / 255 : 0;
 
 /// Panel islands: the panel's height range (logical px).
 abstract final class IslandPanelMetrics {
@@ -284,7 +281,9 @@ class _IslandViewState extends ConsumerState<IslandView> {
       _none = false;
       _absent = false;
     }
-    if (_closed) return _Closed(onReopen: _reopen);
+    if (_closed) {
+      return widget.spec.form == IslandForm.overlay ? widget.fallback(context) : _Closed(onReopen: _reopen);
+    }
     if (_absent) return const SizedBox.shrink();
     if (_none || _noRoom) return widget.fallback(context);
     final handle = _handle;
@@ -319,7 +318,7 @@ class _IslandViewState extends ConsumerState<IslandView> {
       IslandForm.overlay => IgnorePointer(
         ignoring: !ready,
         child: Opacity(
-          opacity: ready ? 1 : islandHiddenOpacity,
+          opacity: ready ? 1 : _hiddenOpacity,
           child: IslandHitRegion(rects: handle.hitRects, child: web),
         ),
       ),
@@ -334,7 +333,10 @@ class _IslandViewState extends ConsumerState<IslandView> {
             maxWidth: IslandProbeMetrics.width,
             minHeight: IslandProbeMetrics.height,
             maxHeight: IslandProbeMetrics.height,
-            child: Opacity(opacity: islandHiddenOpacity, child: IgnorePointer(child: web)),
+            child: Opacity(
+              opacity: _hiddenOpacity,
+              child: IgnorePointer(child: web),
+            ),
           ),
         ),
       ),
@@ -354,7 +356,7 @@ class _IslandViewState extends ConsumerState<IslandView> {
     children: [
       IgnorePointer(
         ignoring: !ready,
-        child: Opacity(opacity: ready ? 1 : islandHiddenOpacity, child: web),
+        child: Opacity(opacity: ready ? 1 : _hiddenOpacity, child: web),
       ),
       IgnorePointer(
         child: AnimatedOpacity(

@@ -14,10 +14,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/adaptive_layout_state.dart';
 import '../../state/agents_state.dart' show subagentParentProvider;
 import '../../state/chat_state.dart' show chatProvider;
+import '../../state/drawer_destination.dart' show DrawerDestination;
 import '../../state/drawer_view_state.dart' show drawerSelectableIds, watchDrawerBlocks;
 import '../../state/sessions_state.dart' show currentSessionProvider;
 import 'adaptive/adaptive_layout.dart';
-import 'drawer/drawer_destination.dart';
 import 'shortcuts_sheet.dart';
 
 /// One shortcut: what it does, and its key with ⌘ (and ⇧).

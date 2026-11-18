@@ -36,7 +36,7 @@ class OutlinePane extends ConsumerWidget {
     final happening = ref.watch(happeningProvider.select((list) => list.length));
     final sections = ref.watch(workspaceSectionsProvider);
     final allFolders = ref.watch(drawerViewProvider.select((v) => v.folders));
-    final folders = isRemoteOnlyPlatform
+    final folders = isIosApp
         ? _locatableFolders(allFolders, ref.watch(drawerScopeProvider), ref.watch(drawerFilterProvider))
         : allFolders;
     final marks = ref.watch(outlineMarksProvider);
@@ -75,8 +75,7 @@ class OutlinePane extends ConsumerWidget {
                       key: ValueKey('outline-ws-${w.workspaceId}'),
                       tooltip: w.title,
                       semantics: l10n.smIpadWorkspaceKey(w.title),
-                      selected:
-                          (isRemoteOnlyPlatform ? marks.selectedWorkspaceId : marks.markedWorkspaceId) == w.workspaceId,
+                      selected: (isIosApp ? marks.selectedWorkspaceId : marks.markedWorkspaceId) == w.workspaceId,
                       onTap: () => focusWorkspace(ref, w.workspaceId),
                       child: _Initial(title: w.title, id: w.workspaceId),
                     ),
@@ -85,9 +84,7 @@ class OutlinePane extends ConsumerWidget {
                     _OutlineKey(
                       key: ValueKey('outline-folder-${f.id}'),
                       tooltip: f.name,
-                      semantics: isRemoteOnlyPlatform
-                          ? l10n.sidebarClassificationKey(f.name)
-                          : l10n.smIpadFolderKey(f.name),
+                      semantics: isIosApp ? l10n.sidebarClassificationKey(f.name) : l10n.smIpadFolderKey(f.name),
                       onTap: () => focusFolder(ref, f.id),
                       child: FolderMarkGlyph.of(f, size: 20),
                     ),
@@ -112,7 +109,7 @@ class OutlinePane extends ConsumerWidget {
   /// 全部对话: no workspace filter, every workspace group open.
   static void showAll(WidgetRef ref) {
     unawaited(ref.read(workspacePrefsProvider.notifier).select(null));
-    if (!isRemoteOnlyPlatform) {
+    if (!isIosApp) {
       final view = ref.read(drawerViewProvider.notifier);
       for (final id in ref.read(drawerViewProvider).collapsedWorkspaces) {
         unawaited(view.setWorkspaceCollapsed(id, false));
@@ -124,7 +121,7 @@ class OutlinePane extends ConsumerWidget {
   /// A workspace key: in the tree (all workspaces listed) its group opens
   /// and the others fold, once; otherwise the list filters to it.
   static void focusWorkspace(WidgetRef ref, String workspaceId) {
-    if (isRemoteOnlyPlatform) {
+    if (isIosApp) {
       unawaited(ref.read(workspacePrefsProvider.notifier).select(workspaceId));
       ref.read(outlineScrollTopProvider.notifier).request();
       return;
@@ -163,10 +160,10 @@ class OutlinePane extends ConsumerWidget {
   static void focusFolder(WidgetRef ref, String folderId) {
     final notifier = ref.read(drawerViewProvider.notifier);
     final view = ref.read(drawerViewProvider);
-    final folders = isRemoteOnlyPlatform
+    final folders = isIosApp
         ? _locatableFolders(view.folders, ref.read(drawerScopeProvider), ref.read(drawerFilterProvider))
         : view.folders;
-    if (isRemoteOnlyPlatform && !folders.any((f) => f.id == folderId)) return;
+    if (isIosApp && !folders.any((f) => f.id == folderId)) return;
     for (final f in folders) {
       final close = f.id != folderId;
       if (f.collapsed != close) unawaited(notifier.setCollapsed(f.id, close));

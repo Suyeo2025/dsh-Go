@@ -130,7 +130,12 @@ Future<ProviderContainer> _pumpBar(
               children: [
                 const DrawerFilterBar(),
                 Expanded(
-                  child: DrawerConversationList(now: sampleNow, readOnly: readOnly, onOpen: (_) {}, onLongPress: (_) {}),
+                  child: DrawerConversationList(
+                    now: sampleNow,
+                    readOnly: readOnly,
+                    onOpen: (_) {},
+                    onLongPress: (_) {},
+                  ),
                 ),
               ],
             );
@@ -233,12 +238,7 @@ Future<void> _choose(WidgetTester tester, DrawerFilter filter) async {
 
 void main() {
   group('drawerFilterCounts', () {
-    final sessions = [
-      _row('a', running: true),
-      _row('b', age: 1),
-      _row('c', running: true, age: 2),
-      _row('d', age: 3),
-    ];
+    final sessions = [_row('a', running: true), _row('b', age: 1), _row('c', running: true, age: 2), _row('d', age: 3)];
     // Marks for conversations not listed (archived, another workspace, a
     // subagent whose root is elsewhere) must not count.
     const pending = {'c': PendingKind.question, 'b': PendingKind.approval, 'gone': PendingKind.approval};

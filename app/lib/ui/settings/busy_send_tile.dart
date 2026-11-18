@@ -32,9 +32,8 @@ class BusySendTile extends ConsumerWidget {
     return SettingsTile(
       spot: spot,
       value: Text(_label(context.l10n, current)),
-      onTap: () => unawaited(
-        showAppSheet<void>(context, isScrollControlled: true, builder: (_) => const BusySendSheet()),
-      ),
+      onTap: () =>
+          unawaited(showAppSheet<void>(context, isScrollControlled: true, builder: (_) => const BusySendSheet())),
     );
   }
 }

@@ -44,11 +44,11 @@ void main() {
       native.add(call);
       return null;
     });
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(pushMethodChannel, null);
   });
 

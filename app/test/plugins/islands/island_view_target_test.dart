@@ -47,9 +47,7 @@ void main() {
   const target = {'id': 'gallery-target', 'label': 'Gallery'};
 
   List<Object?> messages(Map<String, Object?> out) =>
-      (out['messages']! as List<Object?>)
-          .where((message) => (message as Map)['t'] != 'stage')
-          .toList();
+      (out['messages']! as List<Object?>).where((message) => (message as Map)['t'] != 'stage').toList();
   Map<String, Object?> stored(Map<String, Object?> out) => out['stored']! as Map<String, Object?>;
 
   /// `ready` for the cell asked for, with the slot drawing it.

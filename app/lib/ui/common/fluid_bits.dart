@@ -4,7 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -62,7 +62,11 @@ class _HoldLiftState extends State<HoldLift> with SingleTickerProviderStateMixin
 
   void _settle({double velocity = 0}) {
     _delay?.cancel();
-    if (_press.value == 0 && velocity == 0) return;
+    if (_press.value == 0 && velocity == 0) {
+      // The sink can already be running before its first tick moves the value.
+      _press.stop();
+      return;
+    }
     _press.animateWith(
       SpringSimulation(
         AppMotion.releaseSpring,

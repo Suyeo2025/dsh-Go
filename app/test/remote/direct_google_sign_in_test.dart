@@ -225,11 +225,11 @@ void main() {
     setUp(() {
       secrets = MemorySecretStore();
       SharedPreferences.setMockInitialValues({});
-      debugRemoteOnlyOverride = true;
+      debugIosOverride = true;
       // Real sockets for the fake DSH (the test binding answers every request 400).
       HttpOverrides.global = null;
     });
-    tearDown(() => debugRemoteOnlyOverride = null);
+    tearDown(() => debugIosOverride = null);
 
     Future<ProviderContainer> pump(
       WidgetTester tester, {
@@ -366,7 +366,7 @@ void main() {
     });
 
     testWidgets('no Google block on Android', (tester) async {
-      debugRemoteOnlyOverride = false;
+      debugIosOverride = false;
       await pump(tester, auth: (_, _) async => '');
       expect(find.byKey(const ValueKey('direct-google')), findsNothing);
       expect(find.byKey(const ValueKey('direct-url')), findsOneWidget);

@@ -30,7 +30,9 @@ import '../../../state/workspaces_state.dart';
 import '../../common/empty_view.dart';
 import '../../common/expand_reveal.dart';
 import '../../theme/app_icons.dart';
+
 import '../../theme/theme.dart';
+
 import '../sessions_drawer.dart' show sessionTitle;
 import 'archive_notice.dart';
 import 'drawer_actions.dart';
@@ -402,7 +404,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       const key = ValueKey('leading');
       add(key, (_) => KeyedSubtree(key: key, child: widget.leading!));
     }
-    if (!selecting && !isRemoteOnlyPlatform) {
+    if (!selecting && !isIosApp) {
       const key = ValueKey('layout-switch');
       add(key, (_) => const DrawerLayoutSwitch(key: key));
     }
@@ -415,7 +417,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
         foldersLabelled = true;
         const key = ValueKey('folders-label');
         final scoped = ref.watch(drawerScopeProvider)?.scoped == true;
-        final heading = isRemoteOnlyPlatform
+        final heading = isIosApp
             ? (scoped ? l10n.sidebarClassificationsScoped : l10n.sidebarClassifications)
             : l10n.shellFolders;
         add(key, (_) => DrawerEyebrow(heading, key: key));
@@ -691,7 +693,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
           case FolderBlock(:final folder, :final items):
             addFolder(folder, items);
           case WorkspaceBlock():
-            if (isRemoteOnlyPlatform && blocks.any((entry) => entry is FolderBlock)) {
+            if (isIosApp && blocks.any((entry) => entry is FolderBlock)) {
               // All workspace conversations can be classified. An empty
               // remainder must not claim that the workspace itself is empty.
               if (block.items.isEmpty) continue;
@@ -777,6 +779,7 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
     // Preserve keyed row/folder state when pinning, sorting or hiding the
     // leading row changes indices. A new filter still starts at the top.
     final indices = {for (var i = 0; i < rows.length; i++) rows[i].key: i};
+
     return _closeSwipeOnScroll(
       ListView.builder(
         key: ValueKey(filter),

@@ -8,23 +8,18 @@
  *   app's menu button, which sits with the back button in the page's own
  *   header row. Phones and short landscape screens get the settings dialog
  *   as a full-screen sheet; phone widths (≤ 760px) also get a tab strip,
- *   stacked setting rows and larger dialogs.
+ *   stacked setting rows and larger dialogs. Where DSH has a drawer of its own
+ *   (0.2.2 on, below 768px) that one is used, with its settings sheet: only
+ *   the safe areas and the room for the app's buttons are the app's.
  * - "desktop", 1024px and up: the official layout, with a band above the
  *   sidebar for the app's back button and the sidebar's background running
  *   under the status and gesture bars.
- * - "official", frames below 1024px of a DSH Web with a narrow drawer of its
- *   own (0.2.1-rc.5 and later, frame[data-sidebar-drawer], reported by
- *   dsh_web_phone.js): its drawer, mask, menu button and gestures as
- *   shipped. Only the safe areas (the frame's rows clear of the system bars,
- *   the drawer's and the page's backgrounds running under them) and room in
- *   the header row for the app's one button, before the page's menu button.
  *
  * Rules, because plugins build on the official Web UI and must keep working:
  * - Layout containers only (shell grid, drawer, settings sheet, dialog size,
  *   safe areas, touch targets). Never restyle a component's look (colours,
  *   type, spacing inside cards) and never hide anything but the grid's
- *   resize handle, which the drawer's own width replaces, and rc.5's own
- *   drawer mask, which the drawer's own scrim replaces.
+ *   resize handle, which the drawer's own width replaces.
  * - No DOM changes: nothing official is inserted, moved or removed, so every
  *   data-slot (where plugins mount) stays where DSH put it. The app's one
  *   attribute on the frame (data-dsh-app-drawer) is all it adds.
@@ -45,6 +40,18 @@
 
 /* ── Both layouts ─────────────────────────────────────────────────────────── */
 
+/* The main slot holds plugin pages and the official conversation. A subtree
+   can keep its own geometry with data-dsh-adapt="off", including on html or
+   main itself. Range/switch controls keep their authored track/thumb sizes. */
+@media (pointer: coarse) {
+  :root[data-dsh-app-layout] [data-slot="main"] :is(button, [role="button"], select, input):not([role="switch"], [role="slider"], [type="range"], [type="hidden"], [hidden], [hidden] *, [data-dsh-adapt="off"], [data-dsh-adapt="off"] *) {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  /* Inline links/spans also need the low-priority display default installed
+     by dsh_web_phone.js before the page's styles. */
+}
+
 /* Full-screen layers clear the app's controls and the gesture bar. The app
    pins #root inside the safe area (--dsh-app-inset-*); modal backdrops are
    fixed to the viewport, so they get the same insets here (the drawer below
@@ -57,28 +64,46 @@ body > [class*="_overlay"] {
 }
 
 /* Touch: row actions (more / archive / pin) only appear on mouse hover;
-   show them on the selected session so they can be reached at all. Not in
-   a page's own drawer: its sidebar stays as shipped. */
-:root:not([data-dsh-app-layout="official"]) [class*="_sessionRow"][class*="_selected"] [class*="_rowActions"] {
+   show them on the selected session so they can be reached at all. */
+[class*="_sessionRow"][class*="_selected"] [class*="_rowActions"] {
   display: flex !important;
   opacity: 1 !important;
   visibility: visible !important;
 }
-:root:not([data-dsh-app-layout="official"]) [class*="_sessionRow"][class*="_selected"] [class*="_time"],
-:root:not([data-dsh-app-layout="official"]) [class*="_sessionRow"][class*="_selected"] [class*="_pinIndicator"] {
+[class*="_sessionRow"][class*="_selected"] [class*="_time"],
+[class*="_sessionRow"][class*="_selected"] [class*="_pinIndicator"] {
   display: none !important;
 }
 
 /* ── Drawer layout: one column, the sidebar a drawer ──────────────────────── */
 
+/* DSH 0.2.2 on, below 768px: the official drawer (data-sidebar-drawer on the
+   frame) in place of the one below. Its opener sits under the app's buttons,
+   which drive it; the header's own room for it is _headerLeading's, below. */
+:root[data-dsh-app-layout="drawer"] [data-sidebar-drawer] {
+  --dsh-frame-leading-clearance: 0px !important;
+}
+:root[data-dsh-app-layout="drawer"] [data-sidebar-drawer] [data-sidebar-opener] {
+  visibility: hidden;
+}
+/* Edge to edge like the app's own: it and its scrim run under the status bar
+   and the gesture bar, its content starts clear of them (below). */
+:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"][data-sidebar-drawer] > [class*="_sidebarCol"],
+:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"][data-sidebar-drawer] > [class*="_drawerMask"] {
+  position: fixed !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  height: auto !important;
+}
+
 /* The sidebar leaves the grid; the conversation spans its track and its
    own, and the right panel keeps the track the official layout gives
    it (wide landscape screens show files and the terminal beside the
    conversation). */
-:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_centerCol"] {
+:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_centerCol"] {
   grid-column: 1 / 3 !important;
 }
-:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_rightbarCol"] {
+:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_rightbarCol"] {
   grid-column: 3 !important;
 }
 
@@ -87,7 +112,7 @@ body > [class*="_overlay"] {
    opening and closing only slide it: a transform, on the compositor. The
    shadow is part of the slid layer and stays clear of the screen while
    closed, so nothing repaints on the way. */
-:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_sidebarCol"] {
+:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
   position: fixed !important;
   z-index: 60;
   top: 0;
@@ -108,16 +133,6 @@ body > [class*="_overlay"] {
 :root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_handle"] {
   display: none !important;
 }
-/* DSH 0.2.1-rc.5 folds narrow frames into an official drawer of its own
-   (frame[data-sidebar-drawer]) and, while its sidebar is expanded — which
-   is how the app's drawer keeps it — lays a full-frame mask over the page at
-   z-index 70, above this drawer's column (60). Every touch on the drawer
-   then landed on that mask: the conversation list didn't scroll and a tap
-   folded the official sidebar. The app's drawer has its own scrim (below),
-   so the official mask stays out of this layout. */
-:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_drawerMask"] {
-  display: none !important;
-}
 /* Edge to edge like a native drawer: its own background runs under the
    status bar, the app's buttons, a side cutout and the gesture bar; its
    content starts clear of them. */
@@ -134,7 +149,7 @@ body > [class*="_overlay"] {
    page under it (on the frame, every touch restyled the whole page first).
    Visual only; dsh_web_phone.js closes the drawer when a touch beside it
    ends. The column shows it (and the shadow) past its edge. */
-:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_sidebarCol"] {
+:root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"]:not([data-sidebar-drawer]) > [class*="_sidebarCol"] {
   overflow: visible !important;
 }
 :root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"][data-dsh-app-drawer] > [class*="_sidebarCol"]::after {
@@ -179,6 +194,16 @@ body > [class*="_overlay"] {
   box-sizing: border-box !important;
 }
 
+/* The right panel is fullscreen on a phone: its tab strip starts at the
+   panel's left edge, exactly where the app's back / drawer buttons float.
+   Keep the panel's top row where it is (no empty band above the page) and
+   start the strip past the buttons instead (--dsh-app-lead = their right
+   edge plus a gap). The body keeps the official layout: the strip's own
+   height still separates it from the buttons. */
+:root[data-dsh-app-layout="drawer"] [data-sidebar-right-panel="fullscreen"] [data-dockkit-strip] {
+  padding-left: var(--dsh-app-lead, 0px) !important;
+}
+
 /* Typing on a phone on its side (data-dsh-app-compact, set while the keyboard
    leaves the page too short): the header row steps aside so the composer
    stays in view; it comes back with the app's buttons when the keyboard
@@ -205,17 +230,20 @@ body > [class*="_overlay"] {
 
 /* ── Drawer layout, phones and landscape: settings as a full-screen sheet ── */
 
+/* Not with the official drawer (DSH 0.2.2 on, below 768px): its settings sheet
+   and dialogs are already made for that width. */
+
 @media (max-width: 760px), (max-height: 600px) {
   /* Edge to edge: the sheet runs under the app's buttons and the system
      bars and pads its content clear of them instead. */
-  :root[data-dsh-app-layout="drawer"] body > [class*="_overlay"]:has([data-slot="settings.section"]) {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) body > [class*="_overlay"]:has([data-slot="settings.section"]) {
     top: 0 !important;
     bottom: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
     justify-content: stretch !important;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has(> nav):has([data-slot="settings.section"]) {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has(> nav):has([data-slot="settings.section"]) {
     width: 100% !important;
     max-width: none !important;
     height: 100% !important;
@@ -231,10 +259,10 @@ body > [class*="_overlay"] {
 /* ── Drawer layout, phone widths: tab strip, stacked rows ────────────────── */
 
 @media (max-width: 760px) {
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has(> nav):has([data-slot="settings.section"]) {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has(> nav):has([data-slot="settings.section"]) {
     flex-direction: column !important;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav {
     width: auto !important;
     min-width: 0 !important;
     flex: none !important;
@@ -247,34 +275,34 @@ body > [class*="_overlay"] {
     overflow-x: auto;
     scrollbar-width: none;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav::-webkit-scrollbar,
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navList"]::-webkit-scrollbar {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav::-webkit-scrollbar,
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navList"]::-webkit-scrollbar {
     display: none;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navList"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navList"] {
     scrollbar-width: none;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navTitle"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navTitle"] {
     display: none !important;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navList"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navList"] {
     flex-direction: row !important;
     gap: 6px !important;
     width: auto !important;
     margin: 0 !important;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navCell"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > nav [class*="_navCell"] {
     width: auto !important;
     flex: none !important;
     white-space: nowrap;
     padding-inline: 12px !important;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > [class*="_content"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > [class*="_content"] {
     width: 100% !important;
     min-width: 0 !important;
     flex: 1 1 auto !important;
   }
-  :root[data-dsh-app-layout="drawer"] [class*="_panel"]:has([data-slot="settings.section"]) > [class*="_content"] > [class*="_header"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_panel"]:has([data-slot="settings.section"]) > [class*="_content"] > [class*="_header"] {
     position: absolute;
     top: calc(var(--dsh-app-inset-top, 0px) + 8px);
     right: calc(var(--dsh-app-inset-right, 0px) + 8px);
@@ -282,46 +310,46 @@ body > [class*="_overlay"] {
     width: auto !important;
     background: transparent !important;
   }
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] > [class*="_section"],
-  :root[data-dsh-app-layout="drawer"] [class*="_options"] > [data-slot="settings.section"] > * {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] > [class*="_section"],
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [class*="_options"] > [data-slot="settings.section"] > * {
     width: auto !important;
     max-width: none !important;
     padding-inline: 16px !important;
   }
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_row"]:has(> [class*="_rowText"]),
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_setting"]:has(> [class*="_settingText"]) {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_row"]:has(> [class*="_rowText"]),
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_setting"]:has(> [class*="_settingText"]) {
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 10px !important;
   }
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_rowText"],
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_settingText"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_rowText"],
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_settingText"] {
     width: auto !important;
     max-width: none !important;
     flex: none !important;
   }
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_row"] > span:last-child,
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_row"] > button:last-child,
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_control"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_row"] > span:last-child,
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_row"] > button:last-child,
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_control"] {
     align-self: flex-start !important;
   }
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_cubeRow"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_cubeRow"] {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
   }
-  :root[data-dsh-app-layout="drawer"] [data-slot="settings.section"] [class*="_cubeRow"] > * {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [data-slot="settings.section"] [class*="_cubeRow"] > * {
     flex: 1 1 0 !important;
     width: auto !important;
     min-width: 0 !important;
   }
 
   /* Other dialogs: fit the screen, let footers wrap tidily. */
-  :root[data-dsh-app-layout="drawer"] body > [class*="_overlay"] > [class*="_panel"]:not(:has(> nav)),
-  :root[data-dsh-app-layout="drawer"] [role="dialog"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) body > [class*="_overlay"] > [class*="_panel"]:not(:has(> nav)),
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [role="dialog"] {
     max-width: calc(100vw - 24px) !important;
   }
-  :root[data-dsh-app-layout="drawer"] [role="dialog"] [class*="_footer"],
-  :root[data-dsh-app-layout="drawer"] [role="dialog"] [class*="_actions"] {
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [role="dialog"] [class*="_footer"],
+  :root[data-dsh-app-layout="drawer"]:not(:has([data-sidebar-drawer])) [role="dialog"] [class*="_actions"] {
     flex-wrap: wrap;
     row-gap: 8px;
   }
@@ -358,34 +386,6 @@ body > [class*="_overlay"] {
 }
 :root[data-dsh-app-layout="desktop"] [data-slot="root"] > [class*="_frame"]:has(> [data-shell-bottom] > [data-slot="shell.bottom"]:empty) > [class*="_sidebarCol"] [data-slot="sidebar"] > [class*="_root"] {
   padding-bottom: calc(6px + var(--dsh-app-frame-bottom, 0px)) !important;
-}
-
-/* ── Official layout: DSH Web's own narrow drawer ─────────────────────────── */
-
-/* #root covers the window (web_view_page.dart); the frame pads its rows
-   clear of the status and gesture bars and its background runs under them.
-   The page's drawer and its mask are the frame's absolute children (inset
-   0): they cover the padding too, so the drawer's background and the dimmed
-   page run under the bars like the rest — no band of another colour. */
-:root[data-dsh-app-layout="official"] [data-slot="root"] > [class*="_frame"] {
-  box-sizing: border-box !important;
-  padding-top: var(--dsh-app-status, 0px) !important;
-  padding-bottom: var(--dsh-app-frame-bottom, 0px) !important;
-  /* The header row's leading room (the page's menu button), plus the app's
-     button before it. */
-  --dsh-frame-leading-clearance: calc(48px + var(--dsh-app-lead, 0px)) !important;
-}
-/* The drawer's content starts below the status bar and ends above the
-   gesture bar; its own background fills both (the borders are its fill). */
-:root[data-dsh-app-layout="official"] [data-slot="root"] > [class*="_frame"] > [class*="_sidebarCol"] {
-  border-top: var(--dsh-app-status, 0px) solid var(--dsw-specific-sidebar-fill) !important;
-  border-bottom: var(--dsh-app-frame-bottom, 0px) solid var(--dsw-specific-sidebar-fill) !important;
-}
-/* The page's menu button: in its header row (below the status bar), after
-   the app's button. */
-:root[data-dsh-app-layout="official"] [data-slot="root"] > [class*="_frame"] > [class*="_leadingSeat"] {
-  top: calc(11px + var(--dsh-app-status, 0px)) !important;
-  left: calc(12px + var(--dsh-app-lead, 0px)) !important;
 }
 
 @keyframes dshapp-fade-in {

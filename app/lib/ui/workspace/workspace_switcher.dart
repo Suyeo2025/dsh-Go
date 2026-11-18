@@ -54,7 +54,7 @@ class WorkspaceSwitcher extends ConsumerWidget {
         : workspaceTitle(selected);
     final label = workspaceLabel == null
         ? l10n.remoteWorkspaceAllChats
-        : isRemoteOnlyPlatform
+        : isIosApp
         ? l10n.sidebarWorkspaceScope(workspaceLabel)
         : workspaceLabel;
     return Padding(
@@ -64,9 +64,7 @@ class WorkspaceSwitcher extends ConsumerWidget {
         child: Semantics(
           button: true,
           enabled: ready,
-          label: isRemoteOnlyPlatform
-              ? l10n.sidebarScopeSemantics(label)
-              : l10n.remoteWorkspaceSwitcherSemantics(label),
+          label: isIosApp ? l10n.sidebarScopeSemantics(label) : l10n.remoteWorkspaceSwitcherSemantics(label),
           excludeSemantics: true,
           child: InkWell(
             onTap: ready ? () => showWorkspaceSheet(context, onManage: onManage) : null,
@@ -154,8 +152,8 @@ class WorkspaceSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SheetTitleBar(isRemoteOnlyPlatform ? l10n.sidebarScopeTitle : l10n.remoteWorkspace),
-              if (isRemoteOnlyPlatform)
+              SheetTitleBar(isIosApp ? l10n.sidebarScopeTitle : l10n.remoteWorkspace),
+              if (isIosApp)
                 Padding(
                   padding: margin.copyWith(bottom: 16),
                   child: Text(l10n.sidebarScopeHelp, style: Theme.of(context).textTheme.bodyMedium),
@@ -166,8 +164,8 @@ class WorkspaceSheet extends ConsumerWidget {
                   _ChoiceRow(
                     icon: AppIcons.conversations,
                     title: l10n.remoteWorkspaceAllChats,
-                    subtitle: isRemoteOnlyPlatform ? l10n.sidebarAllChatsContext : null,
-                    subtitleMaxLines: isRemoteOnlyPlatform ? 8 : 1,
+                    subtitle: isIosApp ? l10n.sidebarAllChatsContext : null,
+                    subtitleMaxLines: isIosApp ? 8 : 1,
                     count: total,
                     selected: selected == null,
                     onTap: () => pick(null),

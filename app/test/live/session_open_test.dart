@@ -131,7 +131,7 @@ void main() {
           };
         },
       );
-      debugRemoteOnlyOverride = true;
+      debugIosOverride = true;
       native = FakeNative();
       bridge = FakeBridge({'DELETE /v1/device/live-activity/s-gone': (204, null)});
       SharedPreferences.setMockInitialValues({
@@ -148,7 +148,7 @@ void main() {
     });
 
     tearDown(() {
-      debugRemoteOnlyOverride = null;
+      debugIosOverride = null;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         pushMethodChannel,
         null,

@@ -11,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/l10n.dart';
-import '../ui/common/share_origin.dart' show withShareOrigin;
+import '../platform/share_origin.dart' show withShareOrigin;
 import 'artifacts.dart';
 import 'connection_state.dart';
 

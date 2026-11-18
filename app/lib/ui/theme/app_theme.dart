@@ -1,5 +1,10 @@
-// Portions derived from PiPilot (https://github.com/CikeSeven/pi_pilot), MIT, Copyright (c) 2026 CikeSeven. See THIRD_PARTY_NOTICES.md.
+// SPDX-FileCopyrightText: 2026 CikeSeven
+// SPDX-License-Identifier: MIT
+// See THIRD_PARTY_NOTICES.md.
 
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -86,6 +91,12 @@ SystemUiOverlayStyle dshSystemOverlay(Brightness brightness) {
   );
 }
 
+/// What Material should behave as on [os]. HarmonyOS is meant to feel like the
+/// Android app: page transitions, ink, dialogs and text limits all read this.
+/// Written as the Android value because stock Flutter has no `TargetPlatform.ohos`.
+@visibleForTesting
+TargetPlatform? themePlatformFor(String os) => os == 'ohos' ? TargetPlatform.android : null;
+
 /// 雾蓝玻璃主题。三条铁律:
 ///
 /// 1. **层次靠材质,不靠阴影。** 页面是渐变,浮在内容上的(顶栏、输入条、
@@ -123,7 +134,7 @@ ThemeData _build(
   final onKnob = knobBlends ? scheme.onPrimary : lightKnob;
   final checkOn = knobBlends ? scheme.primary : (isDark ? scheme.inversePrimary : scheme.primary);
   var textTheme = AppType.withGlyphLocale(
-    AppType.textTheme,
+    AppType.tracked(AppType.textTheme),
     glyphLocale,
   ).apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
   // 选了下载字体:族名写进每一级字阶,下面各组件样式(按钮、菜单、对话框…)
@@ -140,6 +151,8 @@ ThemeData _build(
     // primaryTextTheme 和 Typography 的底色也换(null 时不传,同以前)。
     fontFamily: sansFamily,
     fontFamilyFallback: sansFallback,
+    adaptations: const [_SwitchAdaptation()],
+    platform: themePlatformFor(Platform.operatingSystem),
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
     canvasColor: scheme.surface,
@@ -148,7 +161,10 @@ ThemeData _build(
     pageTransitionsTheme: transitions,
     visualDensity: VisualDensity.standard,
     // 水波保留但更含蓄。
-    splashFactory: fluid ? AppInkGlow.splashFactory : null,
+    // iOS 的控件按下只变一层底色,没有水波。
+    splashFactory: fluid
+        ? AppInkGlow.splashFactory
+        : (defaultTargetPlatform == TargetPlatform.iOS ? NoSplash.splashFactory : null),
     splashColor: scheme.primary.withValues(alpha: 0.08),
     highlightColor: scheme.primary.withValues(alpha: 0.04),
     hoverColor: scheme.onSurface.withValues(alpha: 0.04),
@@ -516,4 +532,19 @@ ThemeData _build(
       crossAxisMargin: 2,
     ),
   );
+}
+
+/// `Switch.adaptive` on iOS draws the system's switch, in the app's colours and without Material's
+/// check mark. Other platforms keep the theme as it is.
+class _SwitchAdaptation extends Adaptation<SwitchThemeData> {
+  const _SwitchAdaptation();
+
+  @override
+  SwitchThemeData adapt(ThemeData theme, SwitchThemeData defaultValue) => theme.platform == TargetPlatform.iOS
+      ? SwitchThemeData(
+          thumbColor: defaultValue.thumbColor,
+          trackColor: defaultValue.trackColor,
+          trackOutlineColor: defaultValue.trackOutlineColor,
+        )
+      : defaultValue;
 }

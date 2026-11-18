@@ -302,6 +302,11 @@ class DshClient {
       supportsEndpoint('fileUploads/upload') ||
       (carrier is WorkspaceUploadCarrier && (carrier as WorkspaceUploadCarrier).supportsWorkspaceUpload);
 
+  /// The live connection carries the workspace upload protocol
+  /// (ds-harness-remote `workspace.upload.v1`): [uploadWorkspaceFile] works.
+  bool get supportsWorkspaceUpload =>
+      carrier is WorkspaceUploadCarrier && (carrier as WorkspaceUploadCarrier).supportsWorkspaceUpload;
+
   /// Publishes a file into this session's workspace, without a receipt.
   /// The returned relative path must be included in the prompt instead.
   Future<WorkspaceUploadedFile> uploadWorkspaceFile(String sessionId, List<int> bytes, {required String name}) {
@@ -541,47 +546,54 @@ class DshClient {
     return FileReceipt(receiptId, FileAttachment.fromJson(value['file']));
   }
 
-  /// `session/attachment`: bytes of an image referenced by the session log.
-  ///
-  /// The request shape changed with DSH 0.2.2: it takes the whole reference
-  /// and verifies it against the stored bytes, where 0.2.1 and earlier took
-  /// the id alone. One request carries both, so either Host answers it; a
-  /// Host that refuses the combined shape is asked again with the id alone.
-  Future<({ImageAttachment attachment, Uint8List bytes})> attachment(String sessionId, ImageAttachment ref) async {
-    final size = ref.bytes, width = ref.width, height = ref.height;
-    // What 0.2.2 validates. Null when this reference never carried the media
-    // type or dimensions it requires: then only the old shape can be asked.
-    final full = ref.attachmentId.isEmpty || size == null || width == null || height == null
-        ? null
-        : <String, Object?>{
-            ...ref.raw,
-            'attachmentId': ref.attachmentId,
-            'mediaType': ref.mediaType,
-            'bytes': size,
-            'width': width,
-            'height': height,
-            if (ref.name != null) 'name': ref.name,
-          };
-    Future<Object?> ask({required bool withRef}) => rpc.call('session/attachment', {
-      'request': {
-        'sessionId': sessionId,
-        'attachmentId': ref.attachmentId,
-        if (withRef) 'attachment': full,
-      },
-    });
-    Object? answer;
-    if (full == null) {
-      answer = await ask(withRef: false);
-    } else {
-      try {
-        answer = await ask(withRef: true);
-      } on DshRemoteException catch (error) {
-        // A Host whose schema predates the combined shape.
-        if (error.code != 'gateway/input-invalid') rethrow;
-        answer = await ask(withRef: false);
+  bool? _attachmentReferenceSupported;
+  MuxGeneration? _attachmentReferenceGeneration;
+
+  /// Read a durable image using its real log reference. Legacy Hosts reject the
+  /// new request before dispatch; only that explicit validation failure falls back.
+  Future<({ImageAttachment attachment, Uint8List bytes})> attachment(
+    String sessionId,
+    ImageAttachment reference,
+  ) async {
+    final generation = mux.generation;
+    if (generation == null || !identical(generation, _attachmentReferenceGeneration)) {
+      _attachmentReferenceSupported = null;
+      _attachmentReferenceGeneration = generation;
+    }
+    final knownSupport = _attachmentReferenceSupported;
+    void remember(bool supported) {
+      // HTTP-only/disconnected reads have no Host-generation identity. A late
+      // response from a retired connection must not seed the next generation.
+      if (generation != null &&
+          identical(mux.generation, generation) &&
+          identical(_attachmentReferenceGeneration, generation)) {
+        _attachmentReferenceSupported = supported;
       }
     }
-    final value = asMapOrEmpty(answer);
+
+    Future<Object?> read(bool fullReference) => rpc.call('session/attachment', {
+      'request': {
+        'sessionId': sessionId,
+        if (fullReference) 'attachment': reference.toJson() else 'attachmentId': reference.attachmentId,
+      },
+    });
+    Object? response;
+    if (knownSupport == false) {
+      response = await read(false);
+    } else {
+      try {
+        response = await read(true);
+        remember(true);
+      } on DshRemoteException catch (error) {
+        if (knownSupport == true ||
+            !const {'gateway/arguments-invalid', 'gateway/input-invalid'}.contains(error.code)) {
+          rethrow;
+        }
+        response = await read(false);
+        remember(false);
+      }
+    }
+    final value = asMapOrEmpty(response);
     return (
       attachment: ImageAttachment.fromJson(value['attachment']),
       bytes: base64Decode(asString(value['data']) ?? ''),
@@ -888,19 +900,25 @@ class DshClient {
   Stream<WorkspaceUpdate> watchWorkspaces() => _resilient('workspace/follow', const {}, WorkspaceUpdate.fromJson);
 
   /// `session/control`, reopened after reconnects (baseline first).
-  Stream<SessionControlUpdate> watchSessionControl() => _resilient('session/control', const {}, (value) {
-    final map = asMapOrEmpty(value);
-    if (map['type'] == 'baseline') {
-      final projections = asMapOrEmpty(asMap(map['value'])?['projections']);
-      return SessionControlBaseline(projections.map((id, v) => MapEntry(id, SessionProjections.fromJson(v))));
-    }
-    return SessionControlProjection(
-      asString(map['sessionId']) ?? '',
-      asString(map['key']) ?? '',
-      map['value'],
-      asInt(map['seq']) ?? -1,
-    );
-  });
+  Stream<SessionControlUpdate> watchSessionControl() =>
+      _resilient('session/control', const {}, (value) => value).expand((value) {
+        final map = asMapOrEmpty(value);
+        if (map['type'] == 'baseline') {
+          final projections = asMapOrEmpty(asMap(map['value'])?['projections']);
+          return [SessionControlBaseline(projections.map((id, v) => MapEntry(id, SessionProjections.fromJson(v))))];
+        }
+        final sessionId = asString(map['sessionId']) ?? '';
+        final seq = asInt(map['seq']) ?? -1;
+        // 0.2.2 batches all keys changed by one committed event. Preserve the
+        // existing per-key public stream and the shared commit sequence.
+        if (map['changes'] is List) {
+          return asListOrEmpty(map['changes']).map((change) {
+            final entry = asMapOrEmpty(change);
+            return SessionControlProjection(sessionId, asString(entry['key']) ?? '', entry['val'], seq);
+          });
+        }
+        return [SessionControlProjection(sessionId, asString(map['key']) ?? '', map['value'], seq)];
+      });
 
   Future<void> close() async {
     await mux.close();
@@ -1177,12 +1195,14 @@ class _SessionWatch {
             await _onSnapshot(first);
             opened = true;
             if (options.activate) {
-              unawaited(client.activateSessionForInteraction(
-                sessionId,
-                epoch: epoch,
-                allowed: () => !_stopped && (options.activationAllowed?.call() ?? true),
-                onActivationChecked: options.onActivationChecked,
-              ));
+              unawaited(
+                client.activateSessionForInteraction(
+                  sessionId,
+                  epoch: epoch,
+                  allowed: () => !_stopped && (options.activationAllowed?.call() ?? true),
+                  onActivationChecked: options.onActivationChecked,
+                ),
+              );
             }
           } else {
             await _onFrame(item);
@@ -1201,10 +1221,12 @@ class _SessionWatch {
         epoch.retire();
         break;
       } on _Resync catch (error) {
+        if (!epoch.isCurrent || !identical(epoch.generation, client.mux.generation)) continue;
         epoch.retire();
         _emit(SessionSyncEvent(epoch));
         await stream?.cancel();
         if (_stopped) break;
+        if (!identical(epoch.generation, client.mux.generation)) continue;
         // Back-to-back resyncs back off; six without a clean frame end the watch.
         if (++_resyncs >= 6) {
           _controller.addError(DshProtocolException(error.reason));
@@ -1212,13 +1234,23 @@ class _SessionWatch {
         }
         if (_resyncs > 1 && !await _backoff(_resyncs - 2)) break;
       } on Object catch (error) {
+        // Preserve a closed client's terminal failure without recovery.
+        if (client.mux.state == DshConnectionState.closed) {
+          epoch.retire();
+          if (!_stopped) _controller.addError(error);
+          break;
+        }
+        if (!epoch.isCurrent || !identical(epoch.generation, client.mux.generation)) continue;
         epoch.retire();
         _emit(SessionSyncEvent(epoch));
         await stream?.cancel();
         if (_stopped) break;
+        if (!identical(epoch.generation, client.mux.generation)) continue;
         // A subagent child opened without its parent route: route it, retry.
         if (await client.adoptSubagentRoute(sessionId, error)) continue;
+        if (!identical(epoch.generation, client.mux.generation)) continue;
         if (await _recover(error)) continue;
+        if (!identical(epoch.generation, client.mux.generation)) continue;
         if (!_stopped) _controller.addError(error);
         break;
       }
@@ -1238,6 +1270,7 @@ class _SessionWatch {
       final firstSeq = events.isEmpty ? snapshot.cursor + 1 : events.first.seq;
       if (firstSeq > _lastSeq + 1) {
         final filled = await _fill(from: _lastSeq + 1, before: firstSeq, through: snapshot.cursor);
+        _checkHistoryOwner(epoch);
         if (options.includeSyncEvents) {
           var expected = _lastSeq + 1;
           for (final event in filled) {
@@ -1265,7 +1298,9 @@ class _SessionWatch {
           // Revalidate the complete inbox/running baseline, not only the
           // missing log records. The next snapshot repairs durable history.
           if (options.includeSyncEvents) throw _Resync('resync after gap before seq ${event.seq}');
+          final epoch = _epoch!;
           final filled = await _fill(from: _lastSeq + 1, before: event.seq, through: event.seq - 1);
+          _checkHistoryOwner(epoch);
           if (filled.isEmpty || filled.first.seq != _lastSeq + 1 || filled.last.seq != event.seq - 1) {
             throw _Resync('unrepairable gap before seq ${event.seq}');
           }
@@ -1287,11 +1322,30 @@ class _SessionWatch {
     }
   }
 
+  void _checkHistoryOwner(SessionFollowEpoch epoch) {
+    if (_stopped || client.mux.state == DshConnectionState.closed) throw const DshClosedException();
+    if (!epoch.isCurrent || !identical(epoch.generation, client.mux.generation)) {
+      throw const DshCarrierLostException('history repair belongs to a retired follow');
+    }
+  }
+
   Future<List<SessionLogEvent>> _fill({required int from, required int before, required int through}) async {
+    final epoch = _epoch!;
     final out = <SessionLogEvent>[];
     var beforeSeq = before;
-    while (beforeSeq > from && !_stopped) {
-      final page = await client.history(sessionId, throughSeq: through, beforeSeq: beforeSeq, maxMessages: 500);
+    while (beforeSeq > from) {
+      _checkHistoryOwner(epoch);
+      final HistoryPage page;
+      try {
+        page = await client.history(sessionId, throughSeq: through, beforeSeq: beforeSeq, maxMessages: 500);
+      } catch (_) {
+        // Closing the client keeps the original terminal error contract;
+        // only a live successor must be protected from stale recovery.
+        if (!_stopped && client.mux.state == DshConnectionState.closed) rethrow;
+        _checkHistoryOwner(epoch);
+        rethrow;
+      }
+      _checkHistoryOwner(epoch);
       final usable = page.events.where((e) => e.seq >= from && e.seq < beforeSeq).toList();
       if (usable.isEmpty) break;
       // Reverse each page now, then the whole result, without shifting the accumulated prefix.

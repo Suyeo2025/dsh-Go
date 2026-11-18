@@ -2,7 +2,8 @@
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 # Pinned Flutter (matches the Android toolchain); never the homebrew one.
 export FLUTTER_ROOT=$HOME/sdk/flutter-3.47.7
-export PATH=$FLUTTER_ROOT/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# llvm/lld (keg-only) for the iSH guest build the Xcode "Embed DSH Engine" phase runs (tooling/ios/ish).
+export PATH=$FLUTTER_ROOT/bin:/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 export DG_WS=${DG_WS:-$HOME/Workspace/dsh-go}  # Mac workspace (override for a parallel copy)
 export DG_SRC=$DG_WS/src                      # rsync target of tooling/ios/sync-to-mac.sh
 export DG_APP=$DG_SRC/app

@@ -9,19 +9,25 @@ import '../platform/app_lock.dart';
 
 @immutable
 class PrivacySettings {
-  const PrivacySettings({this.backgroundMask = true, this.hideSessionTitles = false, this.appLock = false, this.loaded = false});
+  const PrivacySettings({
+    this.backgroundMask = true,
+    this.hideSessionTitles = false,
+    this.appLock = false,
+    this.loaded = false,
+  });
 
   final bool backgroundMask;
   final bool hideSessionTitles;
   final bool appLock;
   final bool loaded;
 
-  PrivacySettings copyWith({bool? backgroundMask, bool? hideSessionTitles, bool? appLock, bool? loaded}) => PrivacySettings(
-    backgroundMask: backgroundMask ?? this.backgroundMask,
-    hideSessionTitles: hideSessionTitles ?? this.hideSessionTitles,
-    appLock: appLock ?? this.appLock,
-    loaded: loaded ?? this.loaded,
-  );
+  PrivacySettings copyWith({bool? backgroundMask, bool? hideSessionTitles, bool? appLock, bool? loaded}) =>
+      PrivacySettings(
+        backgroundMask: backgroundMask ?? this.backgroundMask,
+        hideSessionTitles: hideSessionTitles ?? this.hideSessionTitles,
+        appLock: appLock ?? this.appLock,
+        loaded: loaded ?? this.loaded,
+      );
 }
 
 class PrivacyController extends Notifier<PrivacySettings> {
@@ -48,14 +54,19 @@ class PrivacyController extends Notifier<PrivacySettings> {
       // Defaults remain available when preferences cannot be read.
     }
     if (!ref.mounted) return;
-    state = PrivacySettings(backgroundMask: backgroundMask, hideSessionTitles: hideSessionTitles, appLock: appLock, loaded: true);
-    if (isRemoteOnlyPlatform) await AppLockPlatform.setBackgroundMask(backgroundMask);
+    state = PrivacySettings(
+      backgroundMask: backgroundMask,
+      hideSessionTitles: hideSessionTitles,
+      appLock: appLock,
+      loaded: true,
+    );
+    if (isIosApp) await AppLockPlatform.setBackgroundMask(backgroundMask);
   }
 
   Future<void> setBackgroundMask(bool value) async {
     state = state.copyWith(backgroundMask: value);
     await _persist(_backgroundKey, value);
-    if (isRemoteOnlyPlatform) await AppLockPlatform.setBackgroundMask(value);
+    if (isIosApp) await AppLockPlatform.setBackgroundMask(value);
   }
 
   Future<void> setHideSessionTitles(bool value) async {
@@ -64,7 +75,7 @@ class PrivacyController extends Notifier<PrivacySettings> {
   }
 
   Future<bool> setAppLock(bool value) async {
-    if (!isRemoteOnlyPlatform) return false;
+    if (!isIosApp) return false;
     if (value) {
       final canAuthenticate = await AppLockPlatform.canAuthenticate();
       if (!canAuthenticate) return false;
@@ -90,5 +101,3 @@ final privacyProvider = NotifierProvider<PrivacyController, PrivacySettings>(Pri
 
 /// A small semantic helper kept pure for unit tests.
 String privacyMaskedTitle(bool hidden, String title) => hidden ? '•••' : title;
-
-

@@ -65,7 +65,7 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(pushMethodChannel, null);
   });
 
@@ -102,7 +102,7 @@ void main() {
   List<String> calls() => [for (final c in bridge.calls) '${c.method} ${c.url.path}'];
 
   group('iOS', () {
-    setUp(() => debugRemoteOnlyOverride = true);
+    setUp(() => debugIosOverride = true);
 
     test('an Activity token is registered with its snapshot, and forgotten', () async {
       final c = make();

@@ -11,7 +11,7 @@ import 'package:dsh_app/live/live_activity_state.dart';
 import 'package:dsh_app/platform/platform_caps.dart';
 import 'package:dsh_app/push/bridge_client.dart';
 import 'package:dsh_app/push/push_channel.dart';
-import 'package:dsh_app/push/push_settings_page.dart';
+import 'package:dsh_app/ui/settings/push/push_settings_page.dart';
 import 'package:dsh_app/push/push_state.dart';
 import 'package:dsh_app/push/schedule_notify_state.dart';
 import 'package:dsh_app/remote/secret_store.dart';
@@ -39,7 +39,7 @@ void main() {
   late MemorySecretStore secrets;
 
   setUp(() {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     native = FakeNative();
     bridge = FakeBridge({
       'GET /v1/device': (200, {'deviceId': 'd-1', 'push': null, 'invalid': false}),
@@ -53,7 +53,7 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(pushMethodChannel, null);
   });
 
@@ -182,7 +182,7 @@ void main() {
   });
 
   testWidgets('Android: no island, the 通知 page keeps 实时活动', (tester) async {
-    debugRemoteOnlyOverride = false;
+    debugIosOverride = false;
     expect(SettingsIndex.has(Spots.islandMode), isFalse);
     await pump(tester, const NotificationSettingsPage());
     expect(find.byKey(const ValueKey('island-mode')), findsNothing);

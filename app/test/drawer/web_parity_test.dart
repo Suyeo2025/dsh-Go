@@ -62,8 +62,8 @@ void main() {
   group('folders in every layout', () {
     for (final ios in [true, false]) {
       testWidgets('${ios ? 'iOS' : 'Android'}: 按工作区 lists the folder first; its members only there', (tester) async {
-        debugRemoteOnlyOverride = ios;
-        addTearDown(() => debugRemoteOnlyOverride = null);
+        debugIosOverride = ios;
+        addTearDown(() => debugIosOverride = null);
         await pumpSmList(
           tester,
           sessions: _sessions,
@@ -97,8 +97,8 @@ void main() {
     }
 
     testWidgets('a folder made in 单列表 shows in 按工作区; folding is one state for both', (tester) async {
-      debugRemoteOnlyOverride = true;
-      addTearDown(() => debugRemoteOnlyOverride = null);
+      debugIosOverride = true;
+      addTearDown(() => debugIosOverride = null);
       // 学习 (closed) holds s4, as made in 单列表.
       final container = await pumpSmList(
         tester,
@@ -137,8 +137,8 @@ void main() {
     testWidgets('iOS: list options keep categories and only effective sorts, workspace editing stays in scope', (
       tester,
     ) async {
-      debugRemoteOnlyOverride = true;
-      addTearDown(() => debugRemoteOnlyOverride = null);
+      debugIosOverride = true;
+      addTearDown(() => debugIosOverride = null);
       SharedPreferences.setMockInitialValues(storedView(const DrawerView(loaded: true, folders: _folders)));
       await tester.pumpWidget(
         goldenApp(

@@ -1,31 +1,33 @@
-import 'package:dsh_client/dsh_client.dart' show AgentPresetInfo;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../pets/pet_signals.dart' show petTakesWhaleProvider;
 import '../pets/pet_perch.dart';
-import '../../state/features_state.dart' show agentPresetsProvider;
-import '../../state/new_chat_preset_state.dart';
-import '../common/app_sheet.dart';
 import '../common/expand_reveal.dart';
 import '../common/fade_in.dart';
-import '../engine_settings/field_row.dart';
-import '../engine_settings/field_sheets.dart' show FieldSheetFrame, SheetCard;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'empty_actions.dart';
 import 'widgets/whale_tail.dart';
 
-/// 一条建议:一枚线性小图标 + 一行字,点了把 [prompt] 填进输入条。
+/// 一条建议:一枚带色底的线性小图标 + 标题 + 一行说明,点了把 [prompt] 填进输入条。
 class ChatSuggestion {
-  const ChatSuggestion(this.icon, String label, String prompt) : _label = label, _prompt = prompt, _defaultIndex = null;
+  const ChatSuggestion(this.icon, String label, String prompt, {this._detail, this.tint = SuggestionTint.blue})
+    : _label = label,
+      _prompt = prompt,
+      _defaultIndex = null;
 
-  const ChatSuggestion._default(this.icon, this._defaultIndex) : _label = null, _prompt = null;
+  const ChatSuggestion._default(this.icon, this._defaultIndex, this.tint)
+    : _label = null,
+      _prompt = null,
+      _detail = null;
 
   final IconData icon;
+  final SuggestionTint tint;
   final String? _label;
   final String? _prompt;
+  final String? _detail;
   final int? _defaultIndex;
 
   String get label =>
@@ -36,6 +38,17 @@ class ChatSuggestion {
         2 => appL10n.viewSuggestNode,
         _ => appL10n.viewSuggestGit,
       };
+
+  /// One line under the title: what the suggestion will do.
+  String? get detail => _defaultIndex == null
+      ? _detail
+      : switch (_defaultIndex) {
+          0 => appL10n.viewSuggestWorkspaceHint,
+          1 => appL10n.viewSuggestWordCountHint,
+          2 => appL10n.viewSuggestNodeHint,
+          _ => appL10n.viewSuggestGitHint,
+        };
+
   String get prompt =>
       _prompt ??
       switch (_defaultIndex) {
@@ -47,10 +60,46 @@ class ChatSuggestion {
 }
 
 const defaultSuggestions = <ChatSuggestion>[
-  ChatSuggestion._default(AppIcons.folderOpen, 0),
-  ChatSuggestion._default(AppIcons.code, 1),
-  ChatSuggestion._default(AppIcons.terminal, 2),
-  ChatSuggestion._default(AppIcons.tip, 3),
+  ChatSuggestion._default(AppIcons.folderOpen, 0, SuggestionTint.teal),
+  ChatSuggestion._default(AppIcons.code, 1, SuggestionTint.violet),
+  ChatSuggestion._default(AppIcons.terminal, 2, SuggestionTint.amber),
+  ChatSuggestion._default(AppIcons.tip, 3, SuggestionTint.blue),
+];
+
+/// Tips about using DSH Go, one at a time under the suggestions. Each names
+/// a gesture or entry the app really has (see the handlers it describes).
+List<String> defaultTips() => [
+  appL10n.viewTipSteer,
+  appL10n.viewTipMidRun,
+  appL10n.viewTipSlash,
+  appL10n.viewTipMention,
+  appL10n.viewTipReplyMenu,
+  appL10n.viewTipEditResend,
+  appL10n.viewTipQuote,
+  appL10n.viewTipTitleDetails,
+  appL10n.viewTipContextRing,
+  appL10n.viewTipDrawerMenu,
+  appL10n.viewTipSearch,
+  appL10n.viewTipSettingsSearch,
+  appL10n.viewTipModelHere,
+  appL10n.viewTipQuickPanel,
+  appL10n.viewTipFolderNewChat,
+  appL10n.viewTipSwitchHost,
+  appL10n.viewTipPasteImage,
+  appL10n.viewTipLauncher,
+  appL10n.viewTipPetBubble,
+  appL10n.viewTipPetPlay,
+  appL10n.viewTipActivityStrip,
+  appL10n.viewTipImageZoom,
+  appL10n.viewTipQueuedRecall,
+  appL10n.viewTipKeyboard,
+  appL10n.viewTipShareIn,
+  appL10n.viewTipShareSelect,
+  appL10n.viewTipChartDrag,
+  appL10n.viewTipCopyPath,
+  appL10n.viewTipCompanion,
+  appL10n.viewTipAnswerInline,
+  appL10n.viewTipWallpaper,
 ];
 
 /// 当前时间的来源(测试里固定它,让问候语可复现)。
@@ -68,10 +117,12 @@ String greetingFor(DateTime now) {
 }
 
 /// 新对话的空状态:居中偏上,一尾很淡的鲸尾 + 按时段的问候 + 一句短副标题,
-/// 下面是两档控件(empty_actions.dart):
+/// 下面是几档控件(empty_actions.dart):
 ///
 /// - 主操作至多一个,只在这一屏自己有出路时出现(连不上引擎:「重新连接」);
-/// - 其余都是同一规格的安静胶囊:工作区胶囊、2×2 的建议。
+/// - 同一规格的安静胶囊:工作区胶囊,以及这次对话的选项(文件夹、预设、权限);
+/// - 2×2 的建议卡片:带色底的小图标 + 标题 + 一行说明;
+/// - 最下面一行小技巧,点一下换下一条。
 ///
 /// 输入条才是这一屏的主角,这里只是安静地递几个起点。
 ///
@@ -79,14 +130,18 @@ String greetingFor(DateTime now) {
 ///                 ⌒)
 ///               下午好
 ///           今天想做点什么？
-///         ( ▢ 工作区：dsh-app ⌄ )        ← 断线时这里换成主色「重新连接」
+///         ( ▢ 在「dsh-app」中 ⌄ )        ← 断线时这里换成主色「重新连接」
+///      ( ⚒ 标准模式 ⌄ ) ( ⛨ 完全权限 ⌄ )
 ///
-///   ( ▢ 看看工作区有什么 ) ( </> 写个词频统计脚本 )
-///   ( >_ 新建 Node.js 项目 ) ( ◌ rebase 还是 merge )
+///   ┌ ▣ 看看工作区   ┐ ┌ ▣ 写个小脚本    ┐
+///   └ 列出文件和项目 ┘ └ 统计词频并跑一次 ┘
+///   ┌ ▣ 新建项目     ┐ ┌ ▣ 讲讲 Git      ┐
+///   └ Node.js + TS   ┘ └ rebase 和 merge ┘
+///    💡 输入 @ 可以引用工作区里的文件…   3/12 ›
 /// ```
 ///
 /// 左右与顶栏、输入条一样离屏幕 12,宽屏时与输入条同宽居中;第一次出现时
-/// 由上到下依次淡入。连不上引擎时建议收起,只留「重新连接」。
+/// 由上到下依次淡入。连不上引擎时建议、选项和小技巧都收起,只留「重新连接」。
 class ChatEmptyState extends StatelessWidget {
   const ChatEmptyState({
     super.key,
@@ -101,7 +156,9 @@ class ChatEmptyState extends StatelessWidget {
     this.suggestions = defaultSuggestions,
     this.workspace,
     this.onWorkspace,
-    this.folderPicker,
+    this.options,
+    this.tips,
+    this.tipStart,
   });
 
   final bool connected;
@@ -129,8 +186,15 @@ class ChatEmptyState extends StatelessWidget {
   /// Switches [workspace].
   final VoidCallback? onWorkspace;
 
-  /// Optional drawer-folder choice for the new conversation.
-  final Widget? folderPicker;
+  /// The new conversation's options (folder, preset, permissions), one row of
+  /// quiet chips under the workspace chip. Shown only while connected.
+  final Widget? options;
+
+  /// The tip line's tips; null = [defaultTips], empty = no tip line.
+  final List<String>? tips;
+
+  /// The first tip shown (tests); defaults to a random one.
+  final int? tipStart;
 
   /// 测试注入;默认取当前时间。
   final DateTime? now;
@@ -143,8 +207,14 @@ class ChatEmptyState extends StatelessWidget {
   /// Subtitle → the pill or chip under it.
   static const slotGap = 12.0;
 
-  /// The pill or chip → the suggestions.
-  static const suggestionsGap = 32.0;
+  /// The workspace chip → the options row.
+  static const optionsGap = 8.0;
+
+  /// The pill or chips → the suggestions.
+  static const suggestionsGap = 28.0;
+
+  /// The suggestions → the tip line.
+  static const tipGap = 6.0;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +237,7 @@ class ChatEmptyState extends StatelessWidget {
 
     var order = 0;
     Widget enter(Widget child) => FadeSlideIn(index: order++, child: child);
+    final tipList = tips ?? defaultTips();
 
     // One slot under the subtitle: the primary pill or the workspace chip,
     // the same height, swapped in place.
@@ -247,24 +318,32 @@ class ChatEmptyState extends StatelessWidget {
                   ),
                 ),
               ],
-              // Which Agent preset the first message starts with; hides itself
-              // unless the host offers a choice.
-              if (connected) const _PresetChip(),
-              if (connected && folderPicker != null) ...[
-                const SizedBox(height: 8),
-                enter(Center(child: folderPicker!)),
-              ],
-              if (suggestions.isNotEmpty)
+              if (connected && options != null) ...[const SizedBox(height: optionsGap), enter(Center(child: options!))],
+              if (suggestions.isNotEmpty || tipList.isNotEmpty)
                 ExpandReveal(
                   open: retry == null && idle == null,
                   child: PetAvoid(
                     child: Padding(
                       padding: const EdgeInsets.only(top: suggestionsGap),
-                      child: SuggestionChips(
-                        suggestions: suggestions,
-                        enabled: connected,
-                        onSuggestion: onSuggestion,
-                        firstIndex: order,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (suggestions.isNotEmpty)
+                            SuggestionCards(
+                              suggestions: suggestions,
+                              enabled: connected,
+                              onSuggestion: onSuggestion,
+                              firstIndex: order,
+                            ),
+                          if (connected && tipList.isNotEmpty) ...[
+                            const SizedBox(height: tipGap),
+                            FadeSlideIn(
+                              index: order + suggestions.length,
+                              child: TipLine(tips: tipList, start: tipStart),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -284,102 +363,4 @@ class ChatIdleAction {
   final String message;
   final String label;
   final VoidCallback onTap;
-}
-
-// ── Agent preset ─────────────────────────────────────────────────────────────
-
-/// The Agent preset the new conversation starts with. Shown only when the
-/// host lists two or more presets; the pick lives in [newChatPresetProvider]
-/// until `session/create` takes it.
-class _PresetChip extends ConsumerWidget {
-  const _PresetChip();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final presets = ref.watch(agentPresetsProvider).value;
-    if (presets == null || presets.length < 2) return const SizedBox.shrink();
-    final l10n = context.l10n;
-    final picked = ref.watch(newChatPresetProvider);
-    final current = presets.where((p) => p.id == picked).firstOrNull ?? presets.where((p) => p.isDefault).firstOrNull;
-    final label = current == null ? l10n.hostParityPresetDefault : _presetName(current);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Center(
-        child: ConstrainedBox(
-          key: const ValueKey('preset-chip'),
-          constraints: const BoxConstraints(maxWidth: 280),
-          child: QuietChip(
-            icon: AppIcons.profile,
-            label: label,
-            trailing: AppIcons.expand,
-            onTap: () => _openPresetSheet(context, presets),
-            onTapHint: l10n.hostParityPresetTitle,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String _presetName(AgentPresetInfo p) {
-  final name = p.name?.trim();
-  return name == null || name.isEmpty ? p.id : name;
-}
-
-void _openPresetSheet(BuildContext context, List<AgentPresetInfo> presets) {
-  showAppSheet<void>(context, isScrollControlled: true, builder: (_) => _PresetSheet(presets: presets));
-}
-
-class _PresetSheet extends ConsumerWidget {
-  const _PresetSheet({required this.presets});
-
-  final List<AgentPresetInfo> presets;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final picked = ref.watch(newChatPresetProvider);
-    final effective = picked ?? presets.where((p) => p.isDefault).firstOrNull?.id;
-    return FieldSheetFrame(
-      title: l10n.hostParityPresetTitle,
-      children: [
-        SheetCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
-              children: [
-                for (final p in presets)
-                  EngineFieldRow(
-                    key: ValueKey('preset-${p.id}'),
-                    title: _presetName(p),
-                    subtitle: p.broken != null
-                        ? '${l10n.hostParityPresetBroken} · ${p.broken}'
-                        : (p.description?.trim().isEmpty ?? true)
-                        ? null
-                        : p.description!.trim(),
-                    value: p.isDefault ? l10n.hostParityPresetDefault : null,
-                    enabled: p.broken == null,
-                    chevron: false,
-                    trailing: p.id == effective
-                        ? Icon(AppIcons.selected, size: 22, color: scheme.primary)
-                        : const SizedBox.square(dimension: 22),
-                    onTap: p.broken != null
-                        ? null
-                        : () {
-                            // The host default is "no pick": the request then
-                            // carries no preset and the host chooses.
-                            ref.read(newChatPresetProvider.notifier).select(p.isDefault ? null : p.id);
-                            Navigator.of(context).pop();
-                          },
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
 }

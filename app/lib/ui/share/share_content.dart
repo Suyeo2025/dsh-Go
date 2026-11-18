@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/l10n.dart';
 import '../../share_code/conversation_redact.dart' show redactText;
+import '../../state/app_notes.dart';
 import '../../state/chat_state.dart';
 import '../../update/update_config.dart' show updateRepo;
 import '../chat/dsh_ui/dsh_ui.dart';
@@ -104,8 +105,7 @@ sealed class ShareImage {
 final class ShareAttachmentImage extends ShareImage {
   const ShareAttachmentImage(this.attachment);
 
-  /// The whole reference, not just its id: DSH 0.2.2 verifies it against the
-  /// stored bytes before serving them.
+  /// The whole reference: DSH 0.2.2 checks it against the stored bytes when asked for them.
   final ImageAttachment attachment;
 
   String get attachmentId => attachment.attachmentId;
@@ -820,12 +820,11 @@ UserChatItem? questionFor(List<ChatItem> items, ChatItem reply) {
 /// A prompt on a card: its text and (with [images]) the pictures attached
 /// to it.
 ShareQuestion shareQuestionOf(UserChatItem item, {bool images = true}) => ShareQuestion(
-  shareQuestionText(item.text),
+  shareQuestionText(withoutAppNotes(item.text)),
   images: [
     if (images)
       for (final image in item.images)
-        if (image.attachmentId.isNotEmpty)
-          ShareAttachmentImage(image),
+        if (image.attachmentId.isNotEmpty) ShareAttachmentImage(image),
   ],
 );
 

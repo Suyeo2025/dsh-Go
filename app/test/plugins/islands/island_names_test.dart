@@ -40,10 +40,7 @@ void main() {
   }
 
   List<Map<String, Object?>> messages(Map<String, Object?> out) =>
-      (out['messages']! as List)
-          .cast<Map<String, Object?>>()
-          .where((message) => message['t'] != 'stage')
-          .toList();
+      (out['messages']! as List).cast<Map<String, Object?>>().where((message) => message['t'] != 'stage').toList();
 
   /// `ready` for [cell], and the outlet the island shows draws [content].
   void opened(Map<String, Object?> out, {required String cell, required String content}) {
@@ -58,10 +55,7 @@ void main() {
   void fellBack(Map<String, Object?> out) {
     final said = messages(out);
     expect(said.map((m) => m['t']), ['empty'], reason: '${out['trace']}');
-    expect(
-      said.single['detail'],
-      anyOf('navigation', startsWith('navMiss:'), startsWith('clickedNotMounted:')),
-    );
+    expect(said.single['detail'], anyOf('navigation', startsWith('navMiss:'), startsWith('clickedNotMounted:')));
   }
 
   group('a sidebar panel (main)', () {
@@ -242,9 +236,12 @@ void main() {
     // (iOS simulator: `post empty slot-missing gone` 18 s in).
     test('the client closing the dialog after ready: opened again, still the one ready', () async {
       final out = await open(
-        section([general, memo], {
-          'closeAt': [5000],
-        }),
+        section(
+          [general, memo],
+          {
+            'closeAt': [5000],
+          },
+        ),
       );
       opened(out, cell: 'memo', content: 'memo');
       expect(out['clicks'], [
@@ -259,9 +256,12 @@ void main() {
 
     test('closed again and again: gone after two recoveries', () async {
       final out = await open(
-        section([general, memo], {
-          'closeAt': [5000, 10000, 15000],
-        }),
+        section(
+          [general, memo],
+          {
+            'closeAt': [5000, 10000, 15000],
+          },
+        ),
       );
       final said = messages(out);
       expect(said.map((m) => m['t']), ['ready', 'empty'], reason: '${out['trace']}');
@@ -338,7 +338,15 @@ void main() {
     const files = {'id': 't-files', 'kind': 'files', 'title': 'Files'};
 
     test('without the bridge: its tab open already is made the active one, nothing new opened', () async {
-      final out = await open(tab([notes, files], {'open': ['notes', 'files'], 'expanded': true}));
+      final out = await open(
+        tab(
+          [notes, files],
+          {
+            'open': ['notes', 'files'],
+            'expanded': true,
+          },
+        ),
+      );
       opened(out, cell: 't-notes', content: 'notes');
       expect(out['clicks'], ['chip:notes']);
       final layout = (out['layout']! as Map)['bySession'] as Map;
@@ -346,25 +354,56 @@ void main() {
     }, skip: skip);
 
     test('without the bridge: its tab open and active already: nothing pressed', () async {
-      final out = await open(tab([notes, files], {'open': ['files', 'notes'], 'expanded': true}));
+      final out = await open(
+        tab(
+          [notes, files],
+          {
+            'open': ['files', 'notes'],
+            'expanded': true,
+          },
+        ),
+      );
       opened(out, cell: 't-notes', content: 'notes');
       expect(out['clicks'], isEmpty);
     }, skip: skip);
 
     test('without the bridge: an open pane of other tabs gets a new tab, then the entry', () async {
-      final out = await open(tab([notes, files], {'open': ['files'], 'expanded': true}));
+      final out = await open(
+        tab(
+          [notes, files],
+          {
+            'open': ['files'],
+            'expanded': true,
+          },
+        ),
+      );
       opened(out, cell: 't-notes', content: 'notes');
       expect(out['clicks'], ['new tab', 'entry:notes']);
     }, skip: skip);
 
     test('without the bridge: its tab open in a folded pane: the pane opened, the tab made active', () async {
-      final out = await open(tab([notes, files], {'open': ['notes', 'files']}));
+      final out = await open(
+        tab(
+          [notes, files],
+          {
+            'open': ['notes', 'files'],
+          },
+        ),
+      );
       opened(out, cell: 't-notes', content: 'notes');
       expect(out['clicks'], ['expand', 'chip:notes']);
     }, skip: skip);
 
     test('without the bridge: two open tabs by its name, which is which can\'t be told', () async {
-      final out = await open(tab([notes, files], {'open': ['notes', 'notes'], 'expanded': true}));
+      final out = await open(
+        tab(
+          [notes, files],
+          {
+            'open': ['notes', 'notes'],
+            'expanded': true,
+          },
+        ),
+      );
       fellBack(out);
       expect(out['clicks'], isEmpty);
     }, skip: skip);

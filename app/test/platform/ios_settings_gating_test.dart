@@ -1,7 +1,8 @@
-// The iOS (remote-only) settings: 账号 is the on-device engine's and is gone
-// from search and links, the web app opens the active host's own page, the
-// hub says when a host lacks web search / the media plugin, and the quick
-// panel starts with the entries an iPhone can use. Android is unchanged.
+// The iOS settings this fork adds: search never offers a row the build hides,
+// the web app opens the active host's own page, and the hub says when a host
+// lacks web search / the media plugin. Android is unchanged. (Since the
+// upstream merge iOS has the on-device engine: 账号, 引擎 and the quick
+// panel's defaults follow upstream there.)
 
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/platform/platform_caps.dart';
@@ -13,13 +14,11 @@ import 'package:dsh_app/state/engine_settings_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/media_generation.dart';
 import 'package:dsh_app/state/plugins_state.dart';
-import 'package:dsh_app/state/quick_panel_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/features/feature_catalog.dart';
 import 'package:dsh_app/ui/settings/search/settings_search.dart';
 import 'package:dsh_app/ui/settings/settings_screen.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart';
-import 'package:dsh_app/ui/shell/drawer/drawer_destination.dart';
 import 'package:dsh_app/ui/web/dsh_web_launcher.dart';
 import 'package:dsh_app/ui/web/local_web_screen.dart';
 import 'package:dsh_app/ui/web/web_view_page.dart';
@@ -35,14 +34,13 @@ final _zh = lookupL10n(AppLocale.zhCN);
 final _en = lookupL10n(AppLocale.en);
 
 void _asIos() {
-  debugRemoteOnlyOverride = true;
-  debugAndroidNativeOverride = false;
-  addTearDown(() {
-    debugRemoteOnlyOverride = null;
-    debugAndroidNativeOverride = null;
-  });
+  debugIosOverride = true;
+  addTearDown(() => debugIosOverride = null);
 }
 
+/// What 设置 › 搜索 lists on iOS: no Android system features
+/// (androidSystemFeaturesProvider is false there), `ios` as
+/// settings_search_page passes it.
 List<String> _ids(String q) => [
   for (final h in searchSettings(
     q,
@@ -50,6 +48,8 @@ List<String> _ids(String q) => [
     features: featureSections,
     zh: _zh,
     en: _en,
+    androidFeatures: false,
+    ios: true,
   ))
     h.spot?.id ?? 'feature:${h.feature!.id}',
 ];
@@ -108,20 +108,8 @@ Future<T?> _openWeb<T>(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('账号', () {
-    test('Android keeps the page; iOS has no row, search hit or link to it', () {
-      final account = SettingsIndex.entry(SettingsPageId.account);
-      expect(SettingsIndex.hasPage(SettingsPageId.account), isTrue);
-      expect(SettingsIndex.has(account), isTrue);
-      expect(_ids('账号'), contains(account.id));
-      _asIos();
-      expect(SettingsIndex.hasPage(SettingsPageId.account), isFalse);
-      expect(SettingsIndex.has(account), isFalse);
-      expect(_ids('账号'), isNot(contains(account.id)));
-      expect(_ids('account'), isNot(contains(account.id)));
-    });
-
-    test('no engine, phone-control or Android-system entry is left in iOS search', () {
+  group('search', () {
+    test('iOS search lists only what the build has, and no Android page iOS lacks', () {
       _asIos();
       for (final q in ['引擎', 'engine', '手机操控', 'phone control', '无障碍', '电池', '后台保活', '启动图标', '语音', '通知']) {
         for (final id in _ids(q)) {
@@ -130,41 +118,12 @@ void main() {
           expect(SettingsIndex.has(spot), isTrue, reason: '$q → $id');
         }
       }
-      // The pages Android alone has never show up as a result.
-      for (final id in SettingsIndex.androidOnlyPages) {
+      // The pages Android alone has (and iOS hasn't a form of) never show up as a result.
+      for (final id in SettingsIndex.pages.keys) {
+        final entry = SettingsIndex.entry(id);
+        if (!SettingsIndex.androidOnly(entry) || entry.iosToo) continue;
         expect(_ids(SettingsIndex.page(id).title(_zh)), isNot(contains(SettingsIndex.entry(id).id)), reason: id.name);
       }
-    });
-
-    testWidgets('the hub card is not 账号\'s anchor on iOS, and is on Android', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(480, 6000);
-      addTearDown(tester.view.reset);
-      Future<void> pumpHub() async {
-        await tester.pumpWidget(
-          goldenApp(
-            home: const SettingsScreen(),
-            brightness: Brightness.light,
-            overrides: [
-              localRuntimeProvider.overrideWith(
-                () => FakeRuntime(const LocalRuntimeState(loaded: true, status: RuntimeStatus.unknown())),
-              ),
-              settingsProvider.overrideWith(() => FakeSettings(const AppSettings(loaded: true))),
-            ],
-          ),
-        );
-        await tester.pump(const Duration(milliseconds: 600));
-      }
-
-      final key = find.byKey(SpotKey(SettingsIndex.entry(SettingsPageId.account).id));
-      await pumpHub();
-      expect(key, findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      _asIos();
-      await pumpHub();
-      expect(key, findsNothing);
-      expect(find.byKey(SpotKey(SettingsIndex.entry(SettingsPageId.remote).id)), findsOneWidget);
-      expect(tester.takeException(), isNull);
     });
   });
 
@@ -323,35 +282,6 @@ void main() {
         find.descendant(of: row(SettingsPageId.webSearch), matching: find.text(_zh.settingsIosHostLacks)),
         findsNothing,
       );
-    });
-  });
-
-  group('the quick panel\'s defaults', () {
-    test('Android: plugins, engine, settings', () {
-      expect(const QuickPanelPrefs().items, [
-        DrawerDestination.plugins,
-        DrawerDestination.engine,
-        DrawerDestination.settings,
-      ]);
-      expect(QuickPanelPrefs.defaultItems, const QuickPanelPrefs().items);
-    });
-
-    test('iOS: hosts, plugins, features, settings — four entries all shown', () {
-      _asIos();
-      const prefs = QuickPanelPrefs();
-      expect(prefs.items, [
-        DrawerDestination.remote,
-        DrawerDestination.plugins,
-        DrawerDestination.features,
-        DrawerDestination.settings,
-      ]);
-      expect(prefs.shown, prefs.items);
-    });
-
-    test('a stored list is not replaced by the default', () {
-      _asIos();
-      final prefs = const QuickPanelPrefs().copyWith(items: [DrawerDestination.settings]);
-      expect(prefs.items, [DrawerDestination.settings]);
     });
   });
 }

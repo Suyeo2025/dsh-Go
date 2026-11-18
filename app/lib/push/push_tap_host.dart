@@ -38,7 +38,7 @@ class _PushTapHostState extends ConsumerState<PushTapHost> {
   @override
   void initState() {
     super.initState();
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     final channel = ref.read(pushChannelProvider)..attach();
     _channel = channel;
     channel.shouldPresent = _shouldPresent;
@@ -102,7 +102,7 @@ class _PushTapHostState extends ConsumerState<PushTapHost> {
 
   @override
   Widget build(BuildContext context) {
-    if (isRemoteOnlyPlatform) {
+    if (isIosApp) {
       // The open conversation's delivered notifications are moot.
       ref.listen<String?>(currentSessionProvider, (_, next) {
         if (next != null && ref.read(activeHostProvider) == _host) {

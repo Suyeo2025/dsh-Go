@@ -64,7 +64,7 @@ class IslandPrefsController extends Notifier<IslandPrefs> {
 
   @override
   IslandPrefs build() {
-    if (!isRemoteOnlyPlatform) {
+    if (!isIosApp) {
       _ready = Future.value();
       return const IslandPrefs(mode: IslandMode.off, loaded: true);
     }
@@ -84,7 +84,7 @@ class IslandPrefsController extends Notifier<IslandPrefs> {
   }
 
   Future<void> setMode(IslandMode mode) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     await _ready;
     if (!ref.mounted) return;
     if (state.mode != mode) state = IslandPrefs(mode: mode, loaded: true);

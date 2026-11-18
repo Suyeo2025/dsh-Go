@@ -1,6 +1,6 @@
 // 「保存到相册」: pictures from a conversation into the
 // phone's gallery through `media/MediaPlugin.kt` (MediaStore on Android 10+,
-// the public Pictures folder before), on iOS into Photos (ios_gallery.dart).
+// the public Pictures folder before).
 
 import 'dart:async';
 import 'dart:io';
@@ -12,9 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../l10n/l10n.dart';
-import '../platform/platform_caps.dart';
 import '../state/attachments.dart' show inlineImageType;
-import 'ios_gallery.dart';
 
 /// The native side (`dsh/media`).
 class MediaChannel {
@@ -29,27 +27,24 @@ class MediaChannel {
       await channel.invokeMethod<String>('saveImage', {'bytes': bytes, 'name': name, 'mime': mime}) ??
       'Pictures/DSH Go/$name';
 
+  /// Streams an already materialized local video into the gallery.
+  Future<String> saveVideoFile(String path, {required String name}) async =>
+      await channel.invokeMethod<String>('saveVideoFile', {'path': path, 'name': name}) ??
+      'Movies/DSH Go/$name';
+
   /// The app's page in system settings (storage was refused for good).
   Future<bool> openSettings() async => await channel.invokeMethod<bool>('openSettings') ?? false;
-
-  /// Whether [saveVideo] works: videos go to 下载 on Android, to Photos on iOS.
-  bool get savesVideos => false;
-
-  /// Puts the video file at [path] into the gallery; returns its name there.
-  Future<String> saveVideo(String path) => throw UnsupportedError('saveVideo');
 }
 
-/// Android: the Kotlin side (MediaStore). Elsewhere (iOS): Photos.
-final mediaChannelProvider = Provider<MediaChannel>(
-  (ref) => hasAndroidNativeLayer ? const MediaChannel() : const IosMediaChannel(),
-);
+final mediaChannelProvider = Provider<MediaChannel>((ref) => const MediaChannel());
 
 /// Why a picture did not reach the gallery.
 class GallerySaveException implements Exception {
   const GallerySaveException(this.code);
 
   /// `permission` (storage refused), `unsupported` (not a picture Flutter
-  /// can read), `download` (a web image did not come), `failed`.
+  /// can read), `download` (a web image did not come), `failed`, `cancelled`
+  /// (the person backed out of HarmonyOS's album window: nothing to say).
   final String code;
 
   @override
@@ -197,6 +192,7 @@ Future<String> saveToGallery(MediaChannel channel, Uint8List raw, {String? name}
     throw GallerySaveException(switch (e.code) {
       'permission' => 'permission',
       'invalid' => 'unsupported',
+      'cancelled' => 'cancelled',
       _ => 'failed',
     });
   } on MissingPluginException {

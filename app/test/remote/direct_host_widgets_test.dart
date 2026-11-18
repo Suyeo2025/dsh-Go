@@ -1,6 +1,9 @@
-// Remote-only devices (iOS): first run asks how to reach a host (Google
-// sign-in suggested), the remote page leads with direct hosts, and the
-// add form splits a pasted launch link. Android keeps its pages.
+// iOS direct hosts: a build without the on-device engine asks on first run
+// how to reach a host (Google sign-in suggested) and has no 本机; the iOS
+// remote page leads with direct hosts, and the add form splits a pasted
+// launch link. Android keeps its pages. (Since the upstream merge iOS has the
+// engine too: the remote-only setup and the missing 本机 follow
+// `LocalRuntimeState.available`, not the platform.)
 
 import 'dart:convert';
 
@@ -26,19 +29,24 @@ import 'support/fake_relay.dart';
 
 const _direct = DirectHostConfig(id: 'direct-1', name: '我的服务器', baseUrl: 'https://dsh.example.com');
 
+/// A build without the on-device engine: loaded, nothing to run.
+const _noEngine = LocalRuntimeState(loaded: true, available: false);
+
 void main() {
   late MemorySecretStore secrets;
   var linkStatus = HostLinkStatus.idle;
+  var runtime = const LocalRuntimeState(loaded: true, status: runningStatus);
   WebAuthenticator auth = (_, _) async => throw const DirectSignInException(DirectSignInFailure.unsupported);
 
   setUp(() {
     secrets = MemorySecretStore();
     linkStatus = HostLinkStatus.idle;
+    runtime = const LocalRuntimeState(loaded: true, status: runningStatus);
     SharedPreferences.setMockInitialValues({
       HostsController.directPrefsKey: jsonEncode([_direct.toJson()]),
     });
   });
-  tearDown(() => debugRemoteOnlyOverride = null);
+  tearDown(() => debugIosOverride = null);
 
   List<Override> overrides() => [
     secretStoreProvider.overrideWithValue(secrets),
@@ -47,7 +55,7 @@ void main() {
     hostLinkStatusProvider.overrideWith((ref, host) => Stream.value(linkStatus)),
     directWebAuthenticatorProvider.overrideWith((ref) => auth),
     urlOpenerProvider.overrideWithValue((_) async => true),
-    localRuntimeProvider.overrideWith(() => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus))),
+    localRuntimeProvider.overrideWith(() => FakeRuntime(runtime)),
   ];
 
   Future<void> pump(WidgetTester tester, Widget home, {Size size = const Size(390, 844), double scale = 1}) async {
@@ -64,8 +72,11 @@ void main() {
     }
   }
 
-  testWidgets('remote-only first run: no 本机, other ways open the host list, direct opens the form', (tester) async {
-    debugRemoteOnlyOverride = true;
+  testWidgets('no engine (iOS) first run: no 本机, other ways open the host list, direct opens the form', (
+    tester,
+  ) async {
+    debugIosOverride = true;
+    runtime = _noEngine;
     var other = 0;
     await pump(
       tester,
@@ -98,8 +109,9 @@ void main() {
     expect(find.byType(DirectHostFormPage), findsOneWidget);
   });
 
-  testWidgets('remote-only first run: Google sign-in comes first and opens the sign-in-only form', (tester) async {
-    debugRemoteOnlyOverride = true;
+  testWidgets('no engine (iOS) first run: Google sign-in comes first and opens the sign-in-only form', (tester) async {
+    debugIosOverride = true;
+    runtime = _noEngine;
     await pump(
       tester,
       OnboardingFlow(
@@ -124,7 +136,7 @@ void main() {
   });
 
   testWidgets('a stale token on a Google-gated host offers 用 Google 重新登录, which renews it', (tester) async {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     final gated = _direct.copyWith(signInUrl: () => 'https://gate.example.com');
     SharedPreferences.setMockInitialValues({
       HostsController.directPrefsKey: jsonEncode([gated.toJson()]),
@@ -162,7 +174,7 @@ void main() {
   });
 
   testWidgets('the add form splits a pasted launch link and requires a URL', (tester) async {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     await pump(tester, const DirectHostFormPage());
     await tester.enterText(find.byKey(const ValueKey('direct-token')), 'https://dsh.example.com/?token=fake-token-1');
     for (var i = 0; i < 4; i++) {
@@ -189,7 +201,7 @@ void main() {
       return null;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     var connected = false;
     await pump(
       tester,
@@ -229,7 +241,7 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 60)));
 
   testWidgets('plain HTTP warns on public hosts but not local/private hosts', (tester) async {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     await pump(tester, const DirectHostFormPage());
     final url = find.byKey(const ValueKey('direct-url'));
     for (final host in [
@@ -265,8 +277,9 @@ void main() {
     }
   });
 
-  testWidgets('remote-only remote page and host sheet list direct hosts, no 本机', (tester) async {
-    debugRemoteOnlyOverride = true;
+  testWidgets('iOS remote page and host sheet list direct hosts; no 本机 without an engine', (tester) async {
+    debugIosOverride = true;
+    runtime = _noEngine;
     await pump(tester, const RemoteScreen());
     expect(find.text('直连 URL'), findsOneWidget);
     expect(find.text('我的服务器'), findsOneWidget);
@@ -278,8 +291,15 @@ void main() {
     expect(find.byKey(const ValueKey('host-row-local-local')), findsNothing);
   });
 
+  testWidgets('iOS with the engine: the host sheet has 本机 beside the direct host', (tester) async {
+    debugIosOverride = true;
+    await pump(tester, const Scaffold(body: HostSheet(onManage: _noop)));
+    expect(find.byKey(const ValueKey('host-row-local-local')), findsOneWidget);
+    expect(find.text('直连 · dsh.example.com'), findsOneWidget);
+  });
+
   testWidgets('Android keeps its remote page and host sheet', (tester) async {
-    debugRemoteOnlyOverride = false;
+    debugIosOverride = false;
     SharedPreferences.setMockInitialValues({});
     await pump(tester, const RemoteScreen());
     expect(find.text('直连 URL'), findsNothing);

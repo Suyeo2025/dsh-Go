@@ -6,8 +6,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../ui/session/session_tab.dart';
-import '../ui/shell/adaptive/adaptive_layout.dart' show LayoutSide;
+import 'session_tab.dart';
+
+/// One of the two columns beside the chat: the one opened last wins when
+/// both don't fit with a comfortable chat between them.
+enum LayoutSide { sidebar, panel }
 
 /// The person's choices for wide windows. Both start unfolded.
 class LayoutPrefs {

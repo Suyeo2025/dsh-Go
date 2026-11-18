@@ -233,7 +233,7 @@ class PushController extends Notifier<PushState> {
       // No preferences backend (tests) or a corrupt entry: not paired.
     }
     if (!ref.mounted) return;
-    if (isRemoteOnlyPlatform) {
+    if (isIosApp) {
       final channel = _channel..attach();
       _subs.add(channel.tokens.listen((t) => unawaited(_onToken(t))));
       _subs.add(channel.tokenErrors.listen((_) => _setHealth(PushHealth.tokenFailed)));
@@ -251,7 +251,7 @@ class PushController extends Notifier<PushState> {
 
   /// The extension that decrypts pushes gets the key (notify-v3 §4.3).
   Future<void> _shareNotificationSecrets(PushPairing pairing) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     final key = await _readSecret(keyPairKey);
     if (key == null || !ref.mounted) return;
     await _channel.setNotificationSecrets(
@@ -527,7 +527,7 @@ class PushController extends Notifier<PushState> {
       await _save(null);
       // The bridge drops the whole device: forget the Live Activity tokens here only.
       if (ref.mounted) unawaited(ref.read(liveActivityBridgeSyncProvider).clear(remote: false));
-      if (isRemoteOnlyPlatform) unawaited(_channel.clearNotificationSecrets());
+      if (isIosApp) unawaited(_channel.clearNotificationSecrets());
     } finally {
       if (ref.mounted) state = state.copyWith(busy: false, pairing: () => null, health: PushHealth.off);
     }

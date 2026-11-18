@@ -138,21 +138,33 @@ abstract final class SessionFolderErrors {
 }
 
 extension SessionFoldersApi on DshClient {
-  Future<SessionFolderSnapshot> getSessionFolders() async {
+  /// [abandoned]: completes when the caller no longer wants the answer (its
+  /// owner was disposed or reconnected). The capability probe below is then
+  /// not opened, or is cancelled instead of waiting out its timeout.
+  Future<SessionFolderSnapshot> getSessionFolders({Future<void>? abandoned}) async {
+    var gone = false;
+    MuxStream? probe;
+    unawaited(
+      abandoned?.then((_) {
+        gone = true;
+        final open = probe;
+        if (open != null) unawaited(open.cancel());
+      }),
+    );
     try {
       return SessionFolderSnapshot.fromJson(await rpc.call('sessionFolders/get'));
     } on DshHttpException catch (error) {
-      if (error.statusCode != 404) rethrow;
+      if (error.statusCode != 404 || gone) rethrow;
       // An unclaimed HTTP route and a proxy mistake both look like 404.
       // Ask only the already authenticated generation for explicit Remote
       // evidence. A capability check must not start/reconnect a carrier or
       // follow a different generation while the original lease is retiring.
       if (mux.state != DshConnectionState.connected || mux.generation == null) rethrow;
-      final probe = mux.open('sessionFolders/follow', const {});
+      final opened = probe = mux.open('sessionFolders/follow', const {});
       try {
-        return await probe.items.map(SessionFolderSnapshot.fromJson).timeout(const Duration(seconds: 10)).first;
+        return await opened.items.map(SessionFolderSnapshot.fromJson).timeout(const Duration(seconds: 10)).first;
       } finally {
-        await probe.cancel();
+        await opened.cancel();
       }
     }
   }

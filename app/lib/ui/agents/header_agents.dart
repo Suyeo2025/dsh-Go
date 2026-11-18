@@ -68,9 +68,10 @@ class HeaderTitleText extends ConsumerWidget {
 /// jobs capsule (while any of this conversation's jobs runs), then [trailing]
 /// (the model chip) except in a subagent conversation.
 class HeaderTrailingSlot extends ConsumerWidget {
-  const HeaderTrailingSlot({super.key, required this.trailing});
+  const HeaderTrailingSlot({super.key, this.trailing});
 
-  final Widget trailing;
+  /// Null on a phone, where the model chip gives its room to the title.
+  final Widget? trailing;
 
   /// Between the header's pieces.
   static const gap = 8.0;
@@ -87,7 +88,7 @@ class HeaderTrailingSlot extends ConsumerWidget {
         if (showsKey) ...[const SizedBox(width: gap), key!],
         // Its own leading gap: it takes no room while no job runs.
         if (current != null) HeaderJobsKey(sessionId: current.$1),
-        if (!(agents?.isChild ?? false)) ...[const SizedBox(width: gap), trailing],
+        if (trailing case final trailing? when !(agents?.isChild ?? false)) ...[const SizedBox(width: gap), trailing],
       ],
     );
   }
@@ -186,8 +187,12 @@ class HeaderAgentsKey extends StatelessWidget {
             child: AnimatedOpacity(
               opacity: running ? 1 : 0,
               duration: AppMotion.of(context, AppMotion.quick),
-              // Faded out it holds still: no frames for a dot nobody sees.
-              child: StatusDot(tone: StatusTone.busy, size: 7, pulse: running),
+              // Hidden is not enough: the dot's pulse would keep asking for
+              // frames while nothing runs (#1094).
+              child: TickerMode(
+                enabled: running,
+                child: const StatusDot(tone: StatusTone.busy, size: 7),
+              ),
             ),
           ),
         ],

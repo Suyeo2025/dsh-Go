@@ -110,9 +110,9 @@ class _DirectHostFormPageState extends ConsumerState<DirectHostFormPage> {
   late final String _clean;
   late final Listenable _edits = Listenable.merge([_name, _url, _token, _signIn]);
 
-  /// The Google block is offered (remote-only devices have the system web
-  /// authentication session).
-  final bool _google = isRemoteOnlyPlatform;
+  /// The Google block is offered (the iOS build has the system web
+  /// authentication session, dsh/web_auth).
+  final bool _google = isIosApp;
 
   /// The URL and token fields show (always, unless [DirectHostFormPage.signInOnly]
   /// until 「手动填写」).

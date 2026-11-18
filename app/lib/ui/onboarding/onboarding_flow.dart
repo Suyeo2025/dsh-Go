@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../platform/platform_caps.dart';
+import '../../runtime/runtime_state.dart';
 import 'access_step.dart';
 import 'appearance_step.dart';
 import 'connect_page.dart';
@@ -26,7 +27,7 @@ enum OnboardingStep { welcome, runtime, appearance, access, apiKey, finishing }
 /// The welcome and finishing pages stand alone; the steps between show a thin
 /// step bar at the top ([OnboardingProgress]) and, beside an unpack, its
 /// capsule at the bottom.
-class OnboardingFlow extends StatefulWidget {
+class OnboardingFlow extends ConsumerStatefulWidget {
   const OnboardingFlow({
     super.key,
     required this.step,
@@ -37,6 +38,7 @@ class OnboardingFlow extends StatefulWidget {
     this.onRemote,
     this.onRemoteConnected,
     this.onLocal,
+    this.onTavern,
     this.onAppearanceDone,
     this.onAccessDone,
     this.onFinished,
@@ -63,6 +65,9 @@ class OnboardingFlow extends StatefulWidget {
   /// [OnboardingStep.appearance]. Null: the runtime page installs itself.
   final VoidCallback? onLocal;
 
+  /// Picked 和角色聊天: 酒馆, with nothing installed and no key asked for yet.
+  final VoidCallback? onTavern;
+
   final VoidCallback? onAppearanceDone;
 
   /// Past 想让 DSH Go 帮你做哪些事 (picked and walked, or skipped).
@@ -75,10 +80,10 @@ class OnboardingFlow extends StatefulWidget {
   final bool beside;
 
   @override
-  State<OnboardingFlow> createState() => _OnboardingFlowState();
+  ConsumerState<OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
-class _OnboardingFlowState extends State<OnboardingFlow> {
+class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   late DateTime _since = DateTime.now();
 
   @override
@@ -90,10 +95,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   @override
   Widget build(BuildContext context) {
     final step = widget.step;
-    // A remote-only device (iOS) has no runtime, look-and-access walk or
-    // DeepSeek key to set up: past the welcome, the one page is how to reach
-    // a host.
-    if (isRemoteOnlyPlatform && step != OnboardingStep.welcome) {
+    // A build with no engine on the phone (no `dsh/runtime` handler: e.g. an
+    // iOS build without the prepared engine) has no runtime, look-and-access
+    // walk or DeepSeek key to set up: past the welcome, the one page is how
+    // to reach a host.
+    final noEngine = ref.watch(localRuntimeProvider.select((s) => s.loaded && !s.available));
+    if (noEngine && step != OnboardingStep.welcome) {
       return OnboardingSwitcher(
         child: KeyedSubtree(
           key: const ValueKey('remote-only'),
@@ -108,6 +115,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         choose: widget.chooseRuntime,
         onRemote: widget.onRemote,
         onLocal: widget.onLocal,
+        onTavern: widget.onTavern,
       ),
       OnboardingStep.appearance => AppearanceStepPage(onDone: widget.onAppearanceDone ?? () {}),
       OnboardingStep.access => AccessStepPage(onDone: widget.onAccessDone ?? () {}),

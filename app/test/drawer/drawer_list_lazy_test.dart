@@ -108,7 +108,10 @@ void main() {
     final container = await _pump(
       tester,
       const [],
-      view: const DrawerView(loaded: true, folders: [DrawerFolder(id: 'empty', name: 'Empty')]),
+      view: const DrawerView(
+        loaded: true,
+        folders: [DrawerFolder(id: 'empty', name: 'Empty')],
+      ),
     );
 
     expect(container.read(drawerViewProvider).folders.single.collapsed, isTrue);

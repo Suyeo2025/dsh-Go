@@ -93,7 +93,7 @@ Future<ProviderContainer> _pump(
 }
 
 void _nativeTest(String name, WidgetTesterCallback body) => testWidgets(name, (tester) async {
-  expect(isRemoteOnlyPlatform, isTrue);
+  expect(isIosApp, isTrue);
   await body(tester);
 }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 

@@ -6,7 +6,7 @@
 //   native → Dart: onPushToken, onPushToStartToken, onActivityState, onDecision
 //
 // Dates in the payloads are Unix seconds (int). Off iOS
-// (`!isRemoteOnlyPlatform`) every call returns "unsupported" without touching
+// (`!isIosApp`) every call returns "unsupported" without touching
 // the channel; a missing native side (tests, older builds) reads the same.
 
 import 'dart:async';
@@ -164,7 +164,7 @@ class LiveActivityChannel {
 
   /// Starts taking native calls. Idempotent; nothing off iOS.
   void attach() {
-    if (_attached || !isRemoteOnlyPlatform) return;
+    if (_attached || !isIosApp) return;
     _attached = true;
     _channel.setMethodCallHandler(handle);
   }
@@ -203,12 +203,7 @@ class LiveActivityChannel {
         final decision = _str(args, 'decision') ?? '';
         final event = decision == 'stop' ? '' : _str(args, 'eventId', _id);
         if (session != null && event != null) {
-          _decisions.add((
-            sessionId: session,
-            eventId: event,
-            decision: decision,
-            result: _str(args, 'result') ?? '',
-          ));
+          _decisions.add((sessionId: session, eventId: event, decision: decision, result: _str(args, 'result') ?? ''));
         }
         return null;
       default:
@@ -217,7 +212,7 @@ class LiveActivityChannel {
   }
 
   Future<T?> _call<T>(String method, [Object? args]) async {
-    if (!isRemoteOnlyPlatform) return null;
+    if (!isIosApp) return null;
     try {
       return await _channel.invokeMethod<T>(method, args);
     } on MissingPluginException {
@@ -241,7 +236,7 @@ class LiveActivityChannel {
     required String lang,
     required Map<String, Object?> state,
   }) async {
-    if (!isRemoteOnlyPlatform) return (activityId: null, error: LiveStartError.unsupported);
+    if (!isIosApp) return (activityId: null, error: LiveStartError.unsupported);
     try {
       final r = await _channel.invokeMethod<Object?>('start', {
         'sessionId': sessionId,
@@ -276,7 +271,7 @@ class LiveActivityChannel {
     required Map<String, Object?> state,
     ({String title, String body})? alert,
   }) async {
-    if (!isRemoteOnlyPlatform) return false;
+    if (!isIosApp) return false;
     try {
       await _channel.invokeMethod<void>('update', {
         'sessionId': sessionId,

@@ -1,15 +1,13 @@
-// dsh_web_phone.js and DSH Web's own narrow drawer (0.2.1-rc.5): when the
-// page folds its sidebar into a drawer of its own, the script stands down —
-// it never expands the official sidebar (which put rc.5's mask over
-// everything) and tells the app "official"; a page without one gets the
-// app's drawer as before ("app"). Run against a page model under node
-// (test/web/support/phone_layout_harness.mjs). Needs `node` on PATH; skipped
-// without it.
+// The phone layout on the official frame (assets/web/dsh_web_phone.js and .css),
+// run against a model under node (test/web/support/phone_layout_harness.mjs).
+// From DSH 0.2.2 on the official layout has a drawer of its own below 768px and
+// makes the page inert while its sidebar is expanded, so keeping that sidebar
+// expanded under the app's drawer leaves a page that takes no touch at all.
+// Needs `node` on PATH; skipped without it.
 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dsh_app/ui/web/web_view_page.dart' show WebLayoutReport;
 import 'package:flutter_test/flutter_test.dart';
 
 String? _node() {
@@ -30,36 +28,50 @@ void main() {
       jsonEncode(scenario),
     ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
-    final out = jsonDecode(result.stdout as String) as Map<String, Object?>;
-    expect(out['thrown'], isNull, reason: '${out['thrown']}');
-    return out;
+    return jsonDecode(result.stdout as String) as Map<String, Object?>;
   }
 
-  test("a page with its own drawer: left alone, and the app is told so", () async {
-    final out = await run({'official': true});
-    expect(out['reports'], [WebLayoutReport.official]);
-    expect(out['clicks'], isEmpty, reason: 'the official sidebar is never expanded by the app');
-    expect(out['officialExpanded'], false);
-    expect(out['appDrawer'], false);
-    expect(out['layout'], WebLayoutReport.official);
+  test('the official drawer is left closed on load and the menu button drives it', () async {
+    final out = await run({
+      'officialDrawer': true,
+      'steps': ['toggle', 'close'],
+    });
+    final loaded = out['afterLoad']! as Map<String, Object?>;
+    expect(loaded['clicks'], 0, reason: 'expanding it on load makes the whole page inert');
+    expect(loaded['attrs'], contains('data-sidebar-collapsed'));
+    expect(out['sheets'], [startsWith('@layer dsh-app-touch-defaults {')], reason: 'repeated injection is idempotent');
+
+    final steps = (out['steps']! as List).cast<Map<String, Object?>>();
+    expect(steps[0]['open'], true);
+    expect(steps[0]['attrs'], isNot(contains('data-sidebar-collapsed')));
+    expect(steps[0]['attrs'], isNot(contains('data-dsh-app-drawer')));
+    expect(steps[1]['open'], false);
+    expect(steps[1]['attrs'], contains('data-sidebar-collapsed'));
   }, skip: skip);
 
-  test('the frame saying it is a drawer a moment after it is drawn still counts', () async {
-    final out = await run({'official': true, 'frameAt': 300, 'officialAt': 500});
-    expect(out['reports'], [WebLayoutReport.official]);
-    expect(out['clicks'], isEmpty);
+  test('without one the sidebar stays expanded under the app\'s own drawer', () async {
+    final out = await run({
+      'officialDrawer': false,
+      'steps': ['toggle', 'close'],
+    });
+    final loaded = out['afterLoad']! as Map<String, Object?>;
+    expect(loaded['attrs'], isNot(contains('data-sidebar-collapsed')));
+
+    final steps = (out['steps']! as List).cast<Map<String, Object?>>();
+    expect(steps[0]['open'], true);
+    expect(steps[0]['attrs'], contains('data-dsh-app-drawer'));
+    expect(steps[1]['open'], false);
+    expect(steps[1]['attrs'], isNot(contains('data-dsh-app-drawer')));
   }, skip: skip);
 
-  test("a page without one (an older DSH): the app's drawer, the official sidebar expanded under it", () async {
-    final out = await run({'official': false});
-    expect(out['reports'], [WebLayoutReport.app]);
-    expect(out['clicks'], ['toggle']);
-    expect(out['officialExpanded'], true);
-  }, skip: skip);
-
-  test('the official layout (tablets): nothing reported, nothing pressed', () async {
-    final out = await run({'official': false, 'layout': 'desktop'});
-    expect(out['reports'], isEmpty);
-    expect(out['clicks'], isEmpty);
-  }, skip: skip);
+  test('the app\'s drawer and settings rules stand down for the official drawer', () {
+    final css = File('assets/web/dsh_web_phone.css').readAsStringSync();
+    expect(
+      css,
+      isNot(contains(':root[data-dsh-app-layout="drawer"] [data-slot="root"] > [class*="_frame"] > [class*="_sidebarCol"]')),
+      reason: 'sliding the column fights the official transform',
+    );
+    final settings = css.substring(css.indexOf('settings as a full-screen sheet'), css.indexOf('Desktop layout:'));
+    expect(RegExp(r':root\[data-dsh-app-layout="drawer"\](?!:not\(:has\(\[data-sidebar-drawer\]\)\))').hasMatch(settings), false);
+  });
 }

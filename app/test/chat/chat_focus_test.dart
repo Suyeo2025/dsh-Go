@@ -142,7 +142,7 @@ void main() {
     late FakeNative native;
 
     setUp(() {
-      debugRemoteOnlyOverride = true;
+      debugIosOverride = true;
       native = FakeNative();
       SharedPreferences.setMockInitialValues({
         PushController.prefsKey: jsonEncode({
@@ -158,7 +158,7 @@ void main() {
     });
 
     tearDown(() {
-      debugRemoteOnlyOverride = null;
+      debugIosOverride = null;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         pushMethodChannel,
         null,

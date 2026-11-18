@@ -271,6 +271,24 @@ void main() {
       expect(opened, 0);
     });
 
+    test('an abandoned capability probe is cancelled, or never opened', () async {
+      final opens = <String>[];
+      final opened = Completer<void>();
+      host.onOpen = (socket, streamId, endpoint, payload) {
+        opens.add(streamId); // never answers
+        if (!opened.isCompleted) opened.complete();
+      };
+      final client = await connect();
+      final abandon = Completer<void>();
+      final pending = client.getSessionFolders(abandoned: abandon.future);
+      await opened.future.timeout(const Duration(seconds: 2));
+      abandon.complete();
+      // Cancelled at once, not after the 10 s probe timeout.
+      await expectLater(pending.timeout(const Duration(seconds: 2)), throwsA(isA<StateError>()));
+      await expectLater(client.getSessionFolders(abandoned: Future.value()), throwsA(isA<DshHttpException>()));
+      expect(opens, hasLength(1));
+    });
+
     test('a capability probe ends at carrier loss instead of following another generation', () async {
       var opened = 0;
       host.onOpen = (socket, streamId, endpoint, payload) {

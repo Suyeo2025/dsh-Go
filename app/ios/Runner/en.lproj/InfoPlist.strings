@@ -1,6 +1,1 @@
-"NSCameraUsageDescription" = "DSH Go uses the camera to take photos you attach to a conversation.";
-"NSLocalNetworkUsageDescription" = "DSH Go connects to DSH hosts running on your local network.";
-"NSMicrophoneUsageDescription" = "DSH Go records your voice and sends it to your DSH host to turn into text.";
-"NSPhotoLibraryAddUsageDescription" = "DSH Go saves images and videos you choose to keep to your photo library.";
-"NSPhotoLibraryUsageDescription" = "DSH Go reads photos you choose to attach to a conversation.";
 "NSFaceIDUsageDescription" = "Use Face ID or your device passcode to unlock DSH Go.";

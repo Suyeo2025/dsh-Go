@@ -1,29 +1,20 @@
 import 'package:flutter/foundation.dart';
 
-/// Platform capability switches for the iOS port.
+/// iOS-specific switches of the iOS fork.
 ///
-/// iOS cannot run the bundled Linux engine (no PRoot, no exec of downloaded
-/// binaries), so the iOS build is a remote-only client: it talks to a DSH Host
-/// over SSH, the relay, or a direct `dsh web` URL, and every Android-only
-/// native layer (runtime, phone control, pet overlay, APK update, launcher
-/// icons, …) is hidden or no-ops.
+/// Since the upstream merge (2026-11) iOS runs the on-device engine too
+/// (NodeMobile, `runtime/ios/`), and the native layer implements many of the
+/// `dsh/*` channels. What iOS lacks is asked the upstream way:
+/// `androidSystemFeaturesProvider` / `operatingSystemProvider`
+/// (lib/state/android_features.dart) or whether a channel has a handler
+/// (`LocalRuntimeState.available`). [isIosApp] is only for what this fork
+/// adds or words differently on iOS (Files wording, privacy, push, Live
+/// Activity entry points, …).
 ///
-/// Both follow [defaultTargetPlatform], which `flutter test` reports as
-/// Android: existing channel tests keep exercising the Android path. A test
-/// switches to the iOS behaviour with `debugDefaultTargetPlatformOverride =
-/// TargetPlatform.iOS`, or more narrowly with [debugRemoteOnlyOverride] /
-/// [debugAndroidNativeOverride].
-
-/// True when the on-device engine is unavailable and the app must only
-/// connect to remote Hosts.
-bool get isRemoteOnlyPlatform => debugRemoteOnlyOverride ?? (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
-
-/// True when the Kotlin native layer (all `dsh/*` platform channels) exists.
-bool get hasAndroidNativeLayer =>
-    debugAndroidNativeOverride ?? (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+/// Follows [defaultTargetPlatform], which `flutter test` reports as Android;
+/// a test switches with `debugDefaultTargetPlatformOverride =
+/// TargetPlatform.iOS` or [debugIosOverride].
+bool get isIosApp => debugIosOverride ?? (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
 
 @visibleForTesting
-bool? debugRemoteOnlyOverride;
-
-@visibleForTesting
-bool? debugAndroidNativeOverride;
+bool? debugIosOverride;

@@ -39,7 +39,7 @@ class _Remote {
   final calls = <_Call>[];
   final events = StreamController<SessionFolderSnapshot>.broadcast(sync: true);
   FolderSyncRemote get transport => FolderSyncRemote(
-    get: () async {
+    get: ({abandoned}) async {
       gets++;
       if (getError case final error?) throw error;
       return getReply?.future ?? value;
@@ -394,7 +394,7 @@ void main() {
     SessionFolderSnapshot? receipt;
     var lost = false;
     final remote = FolderSyncRemote(
-      get: () async => value,
+      get: ({abandoned}) async => value,
       follow: () => const Stream.empty(),
       apply: ({required serverId, required baseRevision, required mutationId, required operations}) async {
         final hashInput = jsonEncode({

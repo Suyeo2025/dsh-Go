@@ -46,6 +46,8 @@ EXCLUDES=(
   --exclude='GeneratedPluginRegistrant.*'
   --exclude=xcuserdata/
   --exclude=DerivedData/
+  # The on-device engine prepared on the Mac (tooling/ios/prepare-engine.sh), never in git.
+  --exclude=app/ios/Engine/
   --exclude=.flutter-plugins-dependencies
   --exclude=.flutter-plugins
   --exclude=node_modules/

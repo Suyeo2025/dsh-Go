@@ -13,12 +13,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
-import '../platform/platform_caps.dart';
+import '../platform/platform_caps.dart' show isIosApp;
 import 'bots_state.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
@@ -141,13 +142,13 @@ DrawerLayout resolveDrawerPresentation({
 /// chronological projection without erasing saved order.
 final canManuallySortDrawerProvider = Provider<bool>(
   (ref) =>
-      !isRemoteOnlyPlatform ||
+      !isIosApp ||
       (ref.watch(selectedWorkspaceIdProvider) != null && ref.watch(drawerFilterProvider) == DrawerFilter.all),
 );
 
 final effectiveDrawerSortProvider = Provider<DrawerSort>((ref) {
   final saved = ref.watch(drawerViewProvider.select((view) => view.sort));
-  return isRemoteOnlyPlatform && saved == DrawerSort.manual && !ref.watch(canManuallySortDrawerProvider)
+  return isIosApp && saved == DrawerSort.manual && !ref.watch(canManuallySortDrawerProvider)
       ? DrawerSort.activity
       : saved;
 });
@@ -155,7 +156,7 @@ final effectiveDrawerSortProvider = Provider<DrawerSort>((ref) {
 final drawerPresentationLayoutProvider = Provider<DrawerLayout>(
   (ref) => resolveDrawerPresentation(
     saved: ref.watch(drawerViewProvider.select((view) => view.layout)),
-    native: isRemoteOnlyPlatform,
+    native: isIosApp,
     manualWorkspace:
         ref.watch(effectiveDrawerSortProvider) == DrawerSort.manual && ref.watch(canManuallySortDrawerProvider),
   ),
@@ -291,7 +292,8 @@ class DrawerViewController extends Notifier<DrawerView> {
   /// Preferences key of [host]'s view.
   static String keyFor(HostRef host) => 'drawer.view.${host.kind.name}.${host.id}';
 
-  /// Longest folder name.
+  /// Longest folder name, in code points: what the shared folders plugin
+  /// (and DSH Web) accept.
   static const maxName = 64;
 
   @override
@@ -466,10 +468,7 @@ class DrawerViewController extends Notifier<DrawerView> {
     if (!ref.mounted || key != _key || !identical(_sync, sync) || (isCurrent != null && !isCurrent())) return;
     final changed = change(state);
     final next = changed.copyWith(
-      folders: [
-        for (final f in changed.folders)
-          f.copyWith(collapsed: _folderCollapsed[f.id] ?? f.sessionIds.isEmpty),
-      ],
+      folders: [for (final f in changed.folders) f.copyWith(collapsed: _folderCollapsed[f.id] ?? f.sessionIds.isEmpty)],
     );
     state = next;
     if (sync?.initialized != true) return;
@@ -826,9 +825,18 @@ class DrawerViewController extends Notifier<DrawerView> {
     );
   }
 
+  /// Whole characters (graphemes) up to [maxName] code points: the shared
+  /// folders plugin counts code points (`Array.from`), and a cut never splits
+  /// an emoji or an accent.
   static String _clean(String name) {
-    final trimmed = name.trim();
-    return String.fromCharCodes(trimmed.runes.take(maxName));
+    final out = StringBuffer();
+    var length = 0;
+    for (final c in name.trim().characters) {
+      length += c.runes.length;
+      if (length > maxName) break;
+      out.write(c);
+    }
+    return out.toString();
   }
 
   static DrawerFolder _without(DrawerFolder f, Set<String> ids) => f.sessionIds.any(ids.contains)
@@ -911,8 +919,9 @@ enum SessionDay { today, yesterday, thisWeek, earlier }
 /// Calendar grouping in local time; weeks start on Monday.
 SessionDay sessionDayOf(DateTime at, DateTime now) {
   final local = at.toLocal();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(local.year, local.month, local.day);
+  // Compare calendar dates on a fixed-length day axis, including across DST.
+  final today = DateTime.utc(now.year, now.month, now.day);
+  final day = DateTime.utc(local.year, local.month, local.day);
   final diff = today.difference(day).inDays;
   if (diff <= 0) return SessionDay.today;
   if (diff == 1) return SessionDay.yesterday;

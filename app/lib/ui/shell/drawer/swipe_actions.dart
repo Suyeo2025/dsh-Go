@@ -339,7 +339,7 @@ class _Keys extends StatelessWidget {
                 color: scheme.surfaceContainerHighest,
                 onColor: scheme.onSurface,
                 icon: AppIcons.moveToFolder,
-                label: isRemoteOnlyPlatform ? l10n.sidebarClassificationAction : l10n.smUiFolder,
+                label: isIosApp ? l10n.sidebarClassificationAction : l10n.smUiFolder,
                 onTap: onFolder,
               ),
             _SwipeKey(
@@ -433,11 +433,7 @@ class _HoverKeys extends StatelessWidget {
           children: [
             key(pinned ? AppIcons.pinActive : AppIcons.pin, pinned ? l10n.shellUnpin : l10n.commonPin, onPin),
             if (onFolder case final onFolder?)
-              key(
-                AppIcons.moveToFolder,
-                isRemoteOnlyPlatform ? l10n.sidebarClassificationAction : l10n.smUiFolder,
-                onFolder,
-              ),
+              key(AppIcons.moveToFolder, isIosApp ? l10n.sidebarClassificationAction : l10n.smUiFolder, onFolder),
             key(AppIcons.archive, l10n.shellArchive, onArchive),
           ],
         ),

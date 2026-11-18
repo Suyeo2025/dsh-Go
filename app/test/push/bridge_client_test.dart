@@ -70,7 +70,13 @@ void main() {
 
     test('pairWithDsh sends the session once, as JSON with an Idempotency-Key', () async {
       final bridge = FakeBridge({
-        'GET /v1/health': (200, {'api': [1], 'dsh': 'connected'}),
+        'GET /v1/health': (
+          200,
+          {
+            'api': [1],
+            'dsh': 'connected',
+          },
+        ),
         'POST /v1/pair/dsh': (200, {'deviceId': 'd-1', 'deviceToken': 'tok', 'network': 'public-tls'}),
       });
       final client = BridgeClient(base, transport: bridge.send);
@@ -155,13 +161,20 @@ void main() {
       final client = BridgeClient(base, transport: bridge.send);
       await expectLater(
         client.pairWithCode(code: '123456', deviceName: 'DSH Go', devicePub: 'A' * 43, clientVersion: '1.0'),
-        throwsA(isA<BridgeException>().having((e) => e.code, 'code', 'pair-invalid').having((e) => e.attemptsRemaining, 'left', 3)),
+        throwsA(
+          isA<BridgeException>()
+              .having((e) => e.code, 'code', 'pair-invalid')
+              .having((e) => e.attemptsRemaining, 'left', 3),
+        ),
       );
       await expectLater(
         client.device('tok'),
         throwsA(isA<BridgeException>().having((e) => e.unpaired, 'unpaired', isTrue)),
       );
-      await expectLater(client.unpair('tok'), throwsA(isA<BridgeException>().having((e) => e.code, 'code', 'not-found')));
+      await expectLater(
+        client.unpair('tok'),
+        throwsA(isA<BridgeException>().having((e) => e.code, 'code', 'not-found')),
+      );
     });
   });
 }

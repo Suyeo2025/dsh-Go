@@ -83,7 +83,7 @@ class ScheduleNotifyController extends Notifier<ScheduleNotifyPrefs> {
   @override
   ScheduleNotifyPrefs build() {
     ref.onDispose(() => _retry?.cancel());
-    if (!isRemoteOnlyPlatform) {
+    if (!isIosApp) {
       _ready = Future.value();
       return const ScheduleNotifyPrefs(loaded: true);
     }
@@ -117,7 +117,7 @@ class ScheduleNotifyController extends Notifier<ScheduleNotifyPrefs> {
   }
 
   Future<void> _set(ScheduleNotifyPrefs next) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     await _ready;
     if (!ref.mounted) return;
     state = next;
@@ -131,7 +131,7 @@ class ScheduleNotifyController extends Notifier<ScheduleNotifyPrefs> {
   /// there. A network failure is tried again once. [ifChosen] (pairing,
   /// refresh): nothing to send while it is all the bridge's own default.
   Future<bool> sync({bool retry = true, bool ifChosen = false}) async {
-    if (!isRemoteOnlyPlatform) return false;
+    if (!isIosApp) return false;
     await _ready;
     if (ifChosen && state.isDefault) return false;
     final push = ref.read(pushProvider.notifier);

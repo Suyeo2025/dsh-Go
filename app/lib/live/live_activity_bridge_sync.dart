@@ -69,7 +69,7 @@ class LiveActivityBridgeSync {
   Iterable<String> get registered => _activities.keys;
   String? get pushToStartToken => _startToken;
 
-  bool get _active => isRemoteOnlyPlatform && !_disposed && _ref.mounted;
+  bool get _active => isIosApp && !_disposed && _ref.mounted;
 
   Future<(BridgeClient, String)?> _client() async {
     if (!_active) return null;
@@ -175,7 +175,7 @@ class LiveActivityBridgeSync {
     required String lang,
     required int clockOffsetMs,
   }) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     final existing = _activities[sessionId];
     if (existing != null && existing.token == token && existing.sent) return;
     final r =
@@ -204,7 +204,7 @@ class LiveActivityBridgeSync {
 
   /// A push-to-start token arrived (iOS 17.2+). Sent only in 前后台都显示.
   Future<void> onPushToStartToken(String token) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     if (_startToken == token && _startSent) return;
     _startToken = token;
     _startSent = false;
@@ -225,7 +225,7 @@ class LiveActivityBridgeSync {
 
   /// The 灵动岛 setting changed: push-to-start only in [IslandMode.always].
   Future<void> onModeChanged(IslandMode mode) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     if (mode == IslandMode.always) {
       if (!_startSent) await _sendStartToken();
     } else if (_startSent) {
@@ -239,7 +239,7 @@ class LiveActivityBridgeSync {
   /// [always]: tell the bridge even with no token sent from here (one the
   /// bridge started, whose token never reached it: sync-contract §3).
   Future<void> forget(String sessionId, {bool always = false}) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     final r = _activities.remove(sessionId);
     _retries.remove(sessionId)?.cancel();
     _attempts.remove(sessionId);
@@ -259,7 +259,7 @@ class LiveActivityBridgeSync {
   /// the back-off starts over.
   Future<void> resume() async {
     _paused = false;
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     _attempts.clear();
     for (final MapEntry(key: sessionId, value: r) in [..._activities.entries]) {
       if (r.sent) continue;
@@ -271,7 +271,7 @@ class LiveActivityBridgeSync {
   /// Forgets everything. [remote]: also tell the bridge (灵动岛 switched off);
   /// unpairing passes false (the bridge drops the whole device anyway).
   Future<void> clear({bool remote = true}) async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     final sessions = [..._activities.keys];
     final hadStart = _startSent;
     _activities.clear();
@@ -291,7 +291,7 @@ class LiveActivityBridgeSync {
 
   /// A pairing was made or checked: send every token again.
   Future<void> resync() async {
-    if (!isRemoteOnlyPlatform) return;
+    if (!isIosApp) return;
     for (final MapEntry(key: sessionId, value: r) in [..._activities.entries]) {
       r.sent = false;
       await _put(sessionId, r);

@@ -159,7 +159,7 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       liveActivityMethodChannel,
       null,
@@ -223,7 +223,7 @@ void main() {
   }
 
   group('iOS', () {
-    setUp(() => debugRemoteOnlyOverride = true);
+    setUp(() => debugIosOverride = true);
 
     test('a message sent from here starts the Activity', () async {
       final c = await ready();

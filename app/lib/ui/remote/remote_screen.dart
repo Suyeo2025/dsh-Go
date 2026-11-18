@@ -26,6 +26,7 @@ import 'host_key_dialog.dart';
 import 'host_status.dart';
 import 'link_progress.dart';
 import 'network_details_sheet.dart';
+import 'pairing_page.dart';
 import 'relay_credit.dart';
 import 'relay_login_sheet.dart';
 import 'ssh_host_form.dart';
@@ -89,7 +90,8 @@ class RemoteScreen extends ConsumerWidget {
     final saved = await Navigator.of(context)
         .push<DirectHostConfig>(MaterialPageRoute(builder: (_) => const DirectHostFormPage()));
     if (saved == null || !context.mounted) return;
-    final nothingHere = isRemoteOnlyPlatform || ref.read(localRuntimeProvider).status.runtimeMissing;
+    final runtime = ref.read(localRuntimeProvider);
+    final nothingHere = !runtime.available || runtime.status.runtimeMissing;
     if (nothingHere && ref.read(activeHostProvider).isLocal) await _use(context, ref, HostRef.direct(saved.id));
   }
 
@@ -122,9 +124,9 @@ class RemoteScreen extends ConsumerWidget {
         ),
       ],
     );
-    // Remote-only devices (iOS) lead with the direct URL: no app needed on
-    // the other side, no third party. The Android page keeps its layout.
-    final remoteOnly = isRemoteOnlyPlatform;
+    // The iOS build leads with the direct URL: no app needed on the other
+    // side, no third party. The Android page keeps its layout.
+    final remoteOnly = isIosApp;
     return AppPage.list(
       title: l10n.commonRemoteHost,
       subtitle: Text(l10n.remoteHostsIntro),
@@ -133,6 +135,18 @@ class RemoteScreen extends ConsumerWidget {
         _ActiveCard(active: active),
         if (remoteOnly) directSection,
         _RelaySection(onUse: (h) => _use(context, ref, h)),
+        SettingsSection(
+          title: l10n.remoteTransferSettings,
+          children: [
+            SettingsSwitchTile(
+              key: const ValueKey('remote-compact-history'),
+              spot: Spots.remoteCompactHistory,
+              subtitle: l10n.remoteCompactHistoryHint,
+              value: ref.watch(remoteCompactHistoryProvider),
+              onChanged: (value) => unawaited(ref.read(remoteCompactHistoryProvider.notifier).set(value)),
+            ),
+          ],
+        ),
         SettingsSection(
           title: l10n.remoteSshHosts,
           footer: Text(l10n.remoteSshRequirements),
@@ -206,15 +220,14 @@ class _ActiveCard extends ConsumerWidget {
     final needsLogin = active.kind == HostKind.relay && error?.kind == HostLinkErrorKind.notLoggedIn;
     final needsSettings = (ssh != null || direct != null) && error != null && !error.retryable;
     // A stale token on a host behind a Google gate: sign in again in place.
-    final needsGoogle =
-        isRemoteOnlyPlatform && direct?.signInUrl != null && error?.kind == HostLinkErrorKind.authFailed;
+    final needsGoogle = isIosApp && direct?.signInUrl != null && error?.kind == HostLinkErrorKind.authFailed;
     final needsTrust =
         active.kind == HostKind.relay &&
         (error?.kind == HostLinkErrorKind.hostKeyMismatch || error?.kind == HostLinkErrorKind.hostKeyUnverified);
     void reconnect() => ref.read(remoteConnectionProvider(active).notifier).retry();
     final failed = status.phase == HostLinkPhase.failed && error != null;
     // No runtime on this phone: 本机 is nowhere to go back to.
-    final canGoLocal = !isRemoteOnlyPlatform && ref.watch(localRuntimeProvider.select((s) => !s.status.runtimeMissing));
+    final canGoLocal = ref.watch(localRuntimeProvider.select((s) => s.available && !s.status.runtimeMissing));
     return OverviewCard(
       leading: OverviewGlyph(hostKindIcon(active.kind), tint: hostKindTint(active.kind)),
       title: Text(l10n.remoteActiveHost(name)),
@@ -255,6 +268,20 @@ class _ActiveCard extends ConsumerWidget {
                     ? (
                         l10n.remoteSignInAgain,
                         () async {
+                          if (ref.read(relayAccountProvider).value?.user?.provider == 'password') {
+                            final backend = ref.read(relayBackendProvider);
+                            final signedIn = await showSelfHostedLogin(
+                              context,
+                              initialServer: ref.read(relayServerProvider) ?? defaultRelayServer,
+                            );
+                            if (signedIn == true &&
+                                context.mounted &&
+                                ref.read(activeHostProvider) == active &&
+                                identical(backend, ref.read(relayBackendProvider))) {
+                              reconnect();
+                            }
+                            return;
+                          }
                           await ref.read(relayAccountProvider.notifier).login();
                           if (context.mounted && (ref.read(relayAccountProvider).value?.signedIn ?? false)) reconnect();
                         },
@@ -524,6 +551,13 @@ class _RelaySection extends ConsumerWidget {
               active: active == HostRef.relay(h.id),
               onTap: h.online || active == HostRef.relay(h.id) ? () => onUse(HostRef.relay(h.id, name: h.name)) : null,
             ),
+        if (ref.watch(relayPairingSupportProvider).value ?? false)
+          SettingsTile(
+            icon: AppIcons.qrCode,
+            tinted: false,
+            title: l10n.remotePairAddComputer,
+            onTap: () => Navigator.of(context).push(RemotePairingPage.route()),
+          ),
       ],
     );
   }
@@ -599,6 +633,21 @@ class _LoginCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 14),
+          if (!account.loggingIn && available && (ref.watch(relayPairingSupportProvider).value ?? false)) ...[
+            FilledButton.tonalIcon(
+              onPressed: () => Navigator.of(context).push(RemotePairingPage.route()),
+              icon: const Icon(AppIcons.qrCode, size: 18),
+              label: Text(l10n.remotePairEntry),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 12),
+              child: Text(
+                l10n.remotePairEntryHint,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+              ),
+            ),
+          ],
           if (account.loggingIn)
             _Waiting(url: account.loginUrl, onCancel: notifier.cancelLogin)
           else if (account.providers.isEmpty)

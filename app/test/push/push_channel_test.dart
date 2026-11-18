@@ -73,7 +73,9 @@ void main() {
       if (call.method == 'getStatus') return {'auth': 'authorized', 'env': 'production', 'topic': 'com.colex.dshgo'};
       return null;
     });
-    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null),
+    );
     final status = await PushChannel(ch).status();
     expect(status, const PushSystemStatus(auth: PushAuth.authorized, env: 'production', topic: 'com.colex.dshgo'));
     expect(status.auth.allowed, isTrue);
@@ -84,14 +86,26 @@ void main() {
     const route = PushRoute(kind: PushKind.done, sessionId: 'sess-1');
 
     test('hides only the open conversation of the paired host, in the foreground', () {
-      expect(pushShowsBanner(route, pairedHost: host, activeHost: host, openSession: 'sess-1', foreground: true), isFalse);
-      expect(pushShowsBanner(route, pairedHost: host, activeHost: host, openSession: 'sess-2', foreground: true), isTrue);
+      expect(
+        pushShowsBanner(route, pairedHost: host, activeHost: host, openSession: 'sess-1', foreground: true),
+        isFalse,
+      );
+      expect(
+        pushShowsBanner(route, pairedHost: host, activeHost: host, openSession: 'sess-2', foreground: true),
+        isTrue,
+      );
       expect(
         pushShowsBanner(route, pairedHost: host, activeHost: HostRef.local, openSession: 'sess-1', foreground: true),
         isTrue,
       );
-      expect(pushShowsBanner(route, pairedHost: host, activeHost: host, openSession: 'sess-1', foreground: false), isTrue);
-      expect(pushShowsBanner(route, pairedHost: null, activeHost: host, openSession: 'sess-1', foreground: true), isTrue);
+      expect(
+        pushShowsBanner(route, pairedHost: host, activeHost: host, openSession: 'sess-1', foreground: false),
+        isTrue,
+      );
+      expect(
+        pushShowsBanner(route, pairedHost: null, activeHost: host, openSession: 'sess-1', foreground: true),
+        isTrue,
+      );
     });
   });
 }

@@ -44,7 +44,12 @@ class FakeNative {
 }
 
 Map<String, (int, Object?)> _okRoutes() => {
-  'GET /v1/health': (200, {'api': [1]}),
+  'GET /v1/health': (
+    200,
+    {
+      'api': [1],
+    },
+  ),
   'POST /v1/pair/dsh': (200, {'deviceId': 'd-1', 'deviceToken': 'device-secret', 'network': 'public-tls'}),
   'POST /v1/pair': (200, {'deviceId': 'd-2', 'deviceToken': 'device-secret-2', 'network': 'public-tls'}),
   'PUT /v1/device/push': (204, null),
@@ -67,7 +72,7 @@ void main() {
   late DateTime now;
 
   setUp(() {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     native = FakeNative();
     bridge = FakeBridge(_okRoutes());
     now = DateTime(2026, 11, 4, 12);
@@ -88,7 +93,7 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(pushMethodChannel, null);
   });
 
@@ -262,7 +267,12 @@ void main() {
     final push = await ready(c);
     await push.pairWithDsh('watch.example.com', _host);
     bridge.routes.remove('DELETE /v1/device');
-    bridge.routes['DELETE /v1/device'] = (503, {'error': {'code': 'dsh-unavailable', 'message': 'x'}});
+    bridge.routes['DELETE /v1/device'] = (
+      503,
+      {
+        'error': {'code': 'dsh-unavailable', 'message': 'x'},
+      },
+    );
     expect(await push.unpair(), isFalse);
     expect(c.read(pushProvider).paired, isFalse);
   });

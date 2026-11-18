@@ -65,11 +65,10 @@ void main() {
 
     test('settings sections of the known plugins, under their names', () {
       final sections = _inventory().occupantsFor(Slots.settingsSection);
-      expect({for (final o in sections) o.package: (o.cell, o.label)}, {
-        _im: ('xmanrui-dsh-im', 'IM机器人'),
-        _sidebar: ('better-sidebar', '侧边卡片'),
-        _market: ('market', '插件市场'),
-      });
+      expect(
+        {for (final o in sections) o.package: (o.cell, o.label)},
+        {_im: ('xmanrui-dsh-im', 'IM机器人'), _sidebar: ('better-sidebar', '侧边卡片'), _market: ('market', '插件市场')},
+      );
       expect(sections.every((o) => !o.inferred), isTrue);
     });
 

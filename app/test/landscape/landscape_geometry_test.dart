@@ -129,7 +129,9 @@ void main() {
         // 8 above the keyboard plus the composer's own 8.
         expect(composer.bottom, _near(win.size.height - 200 - 16));
         // Folded to nothing toward the composer (still mounted, unseen).
-        final fold = tester.widget<Align>(find.ancestor(of: find.byType(DockStack), matching: find.byType(Align)).first);
+        final fold = tester.widget<Align>(
+          find.ancestor(of: find.byType(DockStack), matching: find.byType(Align)).first,
+        );
         expect(fold.heightFactor, 0);
         final fade = tester.widget<Opacity>(
           find.ancestor(of: find.byType(DockStack), matching: find.byType(Opacity)).first,

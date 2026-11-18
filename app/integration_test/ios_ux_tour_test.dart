@@ -50,7 +50,7 @@ import 'package:dsh_app/ui/settings/index/settings_pages.dart';
 import 'package:dsh_app/ui/settings/settings_widgets.dart';
 import 'package:dsh_app/ui/shell/drawer/drawer_filter_bar.dart' show DrawerViewButton;
 import 'package:dsh_app/ui/shell/drawer/swipe_actions.dart' show SwipeActions;
-import 'package:dsh_app/push/push_settings_page.dart' show ScheduleNotifySection;
+import 'package:dsh_app/ui/settings/push/push_settings_page.dart' show ScheduleNotifySection;
 import 'package:dsh_app/ui/common/list_page_row.dart' show ListPageRow;
 import 'package:dsh_app/ui/engine_settings/subagent_settings_page.dart' show SubagentSettingsPage;
 import 'package:dsh_app/ui/settings/search/settings_search_page.dart' show SettingsSearchPage;

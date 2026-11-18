@@ -4,7 +4,7 @@ import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/platform/platform_caps.dart';
 import 'package:dsh_app/push/bridge_client.dart';
 import 'package:dsh_app/push/push_channel.dart';
-import 'package:dsh_app/push/push_settings_page.dart';
+import 'package:dsh_app/ui/settings/push/push_settings_page.dart';
 import 'package:dsh_app/push/push_state.dart';
 import 'package:dsh_app/remote/secret_store.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -22,10 +22,15 @@ void main() {
   late FakeBridge bridge;
 
   setUp(() {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     native = FakeNative();
     bridge = FakeBridge({
-      'GET /v1/health': (200, {'api': [1]}),
+      'GET /v1/health': (
+        200,
+        {
+          'api': [1],
+        },
+      ),
       'POST /v1/pair/dsh': (200, {'deviceId': 'd-1', 'deviceToken': 'device-secret'}),
       'GET /v1/device': (200, {'deviceId': 'd-1', 'push': null, 'invalid': false}),
       'DELETE /v1/device': (204, null),
@@ -42,7 +47,7 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(pushMethodChannel, null);
   });
 
@@ -77,7 +82,10 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    expect(bridge.calls.map((c) => '${c.method} ${c.url.path}'), containsAllInOrder(['GET /v1/health', 'POST /v1/pair/dsh']));
+    expect(
+      bridge.calls.map((c) => '${c.method} ${c.url.path}'),
+      containsAllInOrder(['GET /v1/health', 'POST /v1/pair/dsh']),
+    );
     expect(find.text(l10n.pushEnable), findsNothing);
     expect(find.text('watch.example.com'), findsOneWidget);
     expect(find.text('My server'), findsOneWidget);

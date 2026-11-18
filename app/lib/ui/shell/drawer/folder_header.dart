@@ -44,7 +44,7 @@ class DrawerFolderHeader extends StatelessWidget {
     return Semantics(
       button: true,
       expanded: open,
-      label: isRemoteOnlyPlatform
+      label: isIosApp
           ? l10n.sidebarClassificationChatCount(folder.name, count)
           : count == 0
           ? l10n.shellFolderLabel(folder.name)

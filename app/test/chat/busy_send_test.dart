@@ -98,13 +98,7 @@ void main() {
   });
 
   group('hostBusyEnterProvider', () {
-    for (final (value, want) in [
-      ('queue', 'queue'),
-      ('steer', 'steer'),
-      ('enter', null),
-      (3, null),
-      (null, null),
-    ]) {
+    for (final (value, want) in [('queue', 'queue'), ('steer', 'steer'), ('enter', null), (3, null), (null, null)]) {
       test('host keeps $value → $want', () async {
         final container = ProviderContainer(
           overrides: [engineSettingsProvider.overrideWith(() => _FixedEngine(value))],

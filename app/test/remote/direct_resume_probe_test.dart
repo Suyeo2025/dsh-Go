@@ -76,10 +76,7 @@ void main() {
       List<DshCookie?> saved,
     })
   >
-  connected({
-    Duration? Function()? away,
-    Duration refreshGrace = const Duration(seconds: 10),
-  }) async {
+  connected({Duration? Function()? away, Duration refreshGrace = const Duration(seconds: 10)}) async {
     final clients = <_Client>[];
     final saved = <DshCookie?>[];
     final link = DirectHostLink(
@@ -215,18 +212,13 @@ void main() {
   });
 
   test('a reconnect that does not come back turns into the usual error', () async {
-    final t = await connected(
-      away: () => const Duration(minutes: 5),
-      refreshGrace: const Duration(milliseconds: 300),
-    );
+    final t = await connected(away: () => const Duration(minutes: 5), refreshGrace: const Duration(milliseconds: 300));
     dsh
       ..rejectWebSocket = true
       ..rejectedWebSocketStatus = 503;
     t.link.kick();
     expect(t.link.status.error, isNull);
-    final failing = await t.link.statuses
-        .firstWhere((s) => s.error != null)
-        .timeout(const Duration(seconds: 5));
+    final failing = await t.link.statuses.firstWhere((s) => s.error != null).timeout(const Duration(seconds: 5));
     expect(failing.phase, HostLinkPhase.reconnecting);
     expect(failing.error!.kind, HostLinkErrorKind.unreachable);
     dsh.rejectWebSocket = false;

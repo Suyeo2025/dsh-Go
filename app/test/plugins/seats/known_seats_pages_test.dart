@@ -23,7 +23,9 @@ const _sidebar = 'dsh-better-sidebar';
 
 final _bundles = [
   PluginBundle.fromJson(bundleJson(_im, version: '5.9.1', title: {'zh': 'IM 机器人 (dsh-im)', 'en': 'IM bots'})),
-  PluginBundle.fromJson(bundleJson(_sidebar, version: '0.28.2', title: {'zh': 'Better Sidebar', 'en': 'Better Sidebar'})),
+  PluginBundle.fromJson(
+    bundleJson(_sidebar, version: '0.28.2', title: {'zh': 'Better Sidebar', 'en': 'Better Sidebar'}),
+  ),
 ];
 
 SeatInventory _inventory() => SeatInventory(

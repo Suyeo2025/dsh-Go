@@ -21,7 +21,7 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       liveActivityMethodChannel,
       null,
@@ -45,7 +45,7 @@ void main() {
   });
 
   test('iOS: payloads and answers', () async {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     answer = (call) => switch (call.method) {
       'status' => {'supported': true, 'enabled': true, 'pushToStart': true, 'frequentUpdates': false},
       'start' => {'activityId': 'act-1'},
@@ -92,7 +92,7 @@ void main() {
   });
 
   test('iOS: start errors, update not-found', () async {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     answer = (call) => switch (call.method) {
       'start' => throw PlatformException(code: 'disabled'),
       'update' => throw PlatformException(code: 'not-found'),
@@ -109,7 +109,7 @@ void main() {
   });
 
   test('iOS: native calls in', () async {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     final ch = LiveActivityChannel();
     final tokens = <LivePushToken>[];
     final starts = <String>[];

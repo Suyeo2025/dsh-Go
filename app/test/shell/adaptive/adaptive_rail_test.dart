@@ -29,12 +29,7 @@ void main() {
           activeHostProvider.overrideWith(ActiveHostController.new),
           hostNameProvider(host).overrideWithValue('Full Computer Name'),
           selectedWorkspaceProvider.overrideWithValue(
-            const Workspace(
-              workspaceId: 'w1',
-              path: '/work/client-app',
-              title: 'Client App',
-              sessionIds: [],
-            ),
+            const Workspace(workspaceId: 'w1', path: '/work/client-app', title: 'Client App', sessionIds: []),
           ),
           localRuntimeProvider.overrideWith(StaticRuntime.new),
         ],

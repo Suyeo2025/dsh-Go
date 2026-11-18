@@ -223,13 +223,13 @@ void main() {
   bool? previousRemoteOnly;
   setUp(() {
     previousPlatform = debugDefaultTargetPlatformOverride;
-    previousRemoteOnly = debugRemoteOnlyOverride;
-    debugRemoteOnlyOverride = null;
+    previousRemoteOnly = debugIosOverride;
+    debugIosOverride = null;
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   });
   tearDown(() {
     debugDefaultTargetPlatformOverride = previousPlatform;
-    debugRemoteOnlyOverride = previousRemoteOnly;
+    debugIosOverride = previousRemoteOnly;
   });
 
   test('pure layout resolver ignores every legacy layout on native and preserves all Android layouts', () {

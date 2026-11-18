@@ -19,14 +19,13 @@ class BridgeResponse {
 }
 
 /// Sends one request. [pinSha256] (hex) pins a self-signed bridge certificate.
-typedef BridgeTransport =
-    Future<BridgeResponse> Function(
-      String method,
-      Uri url, {
-      required Map<String, String> headers,
-      String? body,
-      String? pinSha256,
-    });
+typedef BridgeTransport = Future<BridgeResponse> Function(
+  String method,
+  Uri url, {
+  required Map<String, String> headers,
+  String? body,
+  String? pinSha256,
+});
 
 /// A failed bridge call: [code] is the bridge's stable error code
 /// (`unauthorized`, `device-revoked`, `pair-invalid`, …) or one of
@@ -55,7 +54,13 @@ class BridgePairing {
 
 /// `GET /v1/device`: this device as the bridge sees it.
 class BridgeDevice {
-  const BridgeDevice({required this.deviceId, this.pushEnv, this.pushTopic, this.hasPush = false, this.invalid = false});
+  const BridgeDevice({
+    required this.deviceId,
+    this.pushEnv,
+    this.pushTopic,
+    this.hasPush = false,
+    this.invalid = false,
+  });
 
   final String deviceId;
   final bool hasPush;
@@ -188,7 +193,13 @@ class BridgeClient {
       payload = jsonEncode(body);
       headers['content-type'] = 'application/json';
     }
-    final res = await _send(method, base.replace(path: path), headers: headers, body: payload, pinSha256: pinSha256);
+    final res = await _send(
+      method,
+      base.replace(path: path),
+      headers: headers,
+      body: payload,
+      pinSha256: pinSha256,
+    );
     Object? json;
     if (res.body.isNotEmpty) {
       try {

@@ -1,20 +1,51 @@
 import Flutter
+import Security
 import UIKit
 import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var companionVoice: IOSCompanionVoice?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    // Before anything else, so the tap that cold-started the app reaches PushChannel.
+    // Before launch finishes, or the tap that launched the app is lost. This delegate takes the
+    // DSH Go push notifications (dsh/push) and hands the rest to NotifyTaps (dsh/notify).
     UNUserNotificationCenter.current().delegate = self
-    // Actionable dg notifications (allow / deny / reply…), before any can be answered.
     NotifyActions.register()
-    excludeFontsFromBackup()
-    // Before the engine: an Allow tap on the Live Activity may be what launched the App.
     LiveActivityChannel.shared.prepare()
+    excludeFontsFromBackup()
+    forgetPreviousInstall()
+    #if DSH_PHONE_SELF_RUNNER_DIAGNOSTICS
+    let preflight = ProcessInfo.processInfo.arguments.contains("--dsh-phone-preflight")
+      || ProcessInfo.processInfo.environment["DSH_PHONE_PREFLIGHT"] == "1"
+    IOSPhoneSelfRunner.diagnostic("launch preflight=\(preflight)")
+    if preflight {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+        Task { @MainActor in
+          let owner = IOSPhoneSelfRunner.shared
+          print("DSH_SELF_PREFLIGHT configured=\(owner.isConfigured)")
+          IOSPhoneSelfRunner.diagnostic("preflight configured=\(owner.isConfigured)")
+          for cycle in 1...2 {
+            IOSPhoneSelfRunner.diagnostic("preflight cycle=\(cycle)")
+            let result = await owner.prepare(ownerID: "device-preflight", current: { true })
+            switch result {
+            case .success:
+              IOSPhoneSelfRunner.diagnostic("preflight ready cycle=\(cycle)")
+            case .failure(let error):
+              IOSPhoneSelfRunner.diagnostic("preflight failure=\(error)")
+              owner.stop(ownerID: "device-preflight")
+              return
+            }
+            owner.stop(ownerID: "device-preflight")
+          }
+          fflush(stdout)
+        }
+      }
+    }
+    #endif
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -34,23 +65,23 @@ import UserNotifications
     }
   }
 
+  /// The Keychain outlives an uninstall and UserDefaults doesn't. On a fresh install
+  /// anything in there belongs to the last one, and must not sign this one in.
+  private func forgetPreviousInstall() {
+    let marker = "dsh.installed"
+    let defaults = UserDefaults.standard
+    guard !defaults.bool(forKey: marker) else { return }
+    SecItemDelete([kSecClass: kSecClassGenericPassword] as CFDictionary)
+    defaults.set(true, forKey: marker)
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    // App-local channels (not pub plugins), registered on the same implicit engine.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshWebAuthChannel") {
       WebAuthChannel.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshPushChannel") {
       PushChannel.shared.attach(messenger: registrar.messenger())
-    }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshLinksChannel") {
-      LinksChannel.shared.attach(messenger: registrar.messenger())
-    }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshShareChannel") {
-      ShareChannel.shared.attach(messenger: registrar.messenger())
-    }
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshIslandsChannel") {
-      IslandsChannel.attach(messenger: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshLiveActivityChannel") {
       LiveActivityChannel.shared.attach(messenger: registrar.messenger())
@@ -58,17 +89,19 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshPrivacyChannel") {
       PrivacyChannel.shared.attach(messenger: registrar.messenger())
     }
-  }
-
-  // MARK: Links (dsh/links)
-
-  /// Fallback for a URL that reaches the app delegate (the scene delegate takes them first;
-  /// LinksChannel counts one URL reported twice once).
-  override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:])
-    -> Bool
-  {
-    if LinksChannel.shared.take(url) { return true }
-    return super.application(app, open: url, options: options)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DshPlugin") {
+      DshPlugin.register(with: registrar)
+      IOSPhoneControl.shared.register(messenger: registrar.messenger())
+      IOSPhoneLink.shared.register(messenger: registrar.messenger(), presenter: { topViewController() })
+      IOSPetOverlay.shared.register(registrar: registrar)
+      companionVoice?.dispose()
+      companionVoice = IOSCompanionVoice(messenger: registrar.messenger(), pipAudioConfigured: {
+        IOSPetOverlay.shared.statusSnapshot["audioSessionConfigured"] as? Bool == true
+      })
+      IOSPetOverlay.shared.onTaskPauseRequested = { IOSPhoneControl.shared.pausePhoneTask(id: $0) }
+      IOSPetOverlay.shared.onTaskStopConfirmed = { IOSPhoneControl.shared.stopPhoneTaskConfirmed(id: $0) }
+      IOSPetOverlay.shared.onTaskResumeConfirmed = { IOSPhoneControl.shared.resumePhoneTask(id: $0) }
+    }
   }
 
   // MARK: Remote notifications (dsh/push)
@@ -112,7 +145,7 @@ import UserNotifications
   ) {
     let userInfo = notification.request.content.userInfo
     guard PushChannel.dg(userInfo) != nil else {
-      super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+      NotifyTaps.shared.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
       return
     }
     PushChannel.shared.shouldPresent(userInfo: userInfo) { show in
@@ -127,7 +160,7 @@ import UserNotifications
   ) {
     let userInfo = response.notification.request.content.userInfo
     guard PushChannel.dg(userInfo) != nil else {
-      super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
+      NotifyTaps.shared.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
       return
     }
     // A tap, or one of the category actions (NotifyActions: allow / deny / reply / open…).

@@ -453,7 +453,7 @@ class IslandController extends Notifier<IslandState> {
   @override
   IslandState build() {
     ref.onDispose(_dispose);
-    if (!isRemoteOnlyPlatform) return const IslandState();
+    if (!isIosApp) return const IslandState();
     final channel = _channel..attach();
     _subs
       ..add(channel.pushTokens.listen((t) => unawaited(_onPushToken(t.sessionId, t.token))))
@@ -1173,7 +1173,7 @@ class IslandController extends Notifier<IslandState> {
   bool _reconcileAgain = false;
 
   void _requestReconcile() {
-    if (!isRemoteOnlyPlatform || !ref.mounted) return;
+    if (!isIosApp || !ref.mounted) return;
     _reconcileTimer?.cancel();
     _reconcileTimer = Timer(ref.read(islandReconcileDelayProvider), () {
       _reconcileTimer = null;
@@ -1190,7 +1190,7 @@ class IslandController extends Notifier<IslandState> {
   /// never got. Runs on coming back to the screen and on every list of the
   /// host (connected, archived anywhere, …).
   Future<void> reconcile() async {
-    if (!isRemoteOnlyPlatform || !ref.mounted) return;
+    if (!isIosApp || !ref.mounted) return;
     if (_reconciling) {
       _reconcileAgain = true;
       return;

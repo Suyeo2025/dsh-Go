@@ -20,7 +20,7 @@ class FolderSyncFailure implements Exception {
 class FolderSyncRemote {
   const FolderSyncRemote({required this.get, required this.apply, required this.follow});
   factory FolderSyncRemote.client(DshClient client) => FolderSyncRemote(
-    get: client.getSessionFolders,
+    get: ({abandoned}) => client.getSessionFolders(abandoned: abandoned),
     apply: ({required serverId, required baseRevision, required mutationId, required operations}) =>
         client.applySessionFolderChanges(
           serverId: serverId,
@@ -30,7 +30,8 @@ class FolderSyncRemote {
         ),
     follow: client.watchSessionFolders,
   );
-  final Future<SessionFolderSnapshot> Function() get;
+  /// [abandoned] completes once this connection's owner has moved on.
+  final Future<SessionFolderSnapshot> Function({Future<void>? abandoned}) get;
   final Future<SessionFolderSnapshot> Function({
     required String serverId,
     required int baseRevision,
@@ -63,6 +64,8 @@ class SessionFolderSync {
   bool _authorityChanged = false;
   final Set<String?> _deniedIdentities = {};
   StreamSubscription<SessionFolderSnapshot>? _subscription;
+  // Completed by the next connect() or dispose(): ends this epoch's reads.
+  Completer<void>? _retire;
   Future<void> _cacheWrite = Future.value();
 
   String get backupKey => '$key.backup.v1';
@@ -119,6 +122,8 @@ class SessionFolderSync {
     required bool Function() isCurrent,
   }) async {
     final epoch = ++_epoch;
+    _retire?.complete();
+    final retire = _retire = Completer<void>();
     _authorityChanged = false;
     final old = _subscription;
     _subscription = null;
@@ -169,7 +174,7 @@ class SessionFolderSync {
     _hasProbed = true;
     _localConfirmed = false;
     try {
-      var baseline = await remote.get();
+      var baseline = await remote.get(abandoned: retire.future);
       if (!_current(epoch)) return;
       final migratedServer = _migration['serverId'];
       final previousServer = migratedServer ?? _migration['attemptServerId'];
@@ -251,7 +256,7 @@ class SessionFolderSync {
         if (!_current(epoch)) return;
         _migration = retryable;
         try {
-          final fresh = await remote.get();
+          final fresh = await remote.get(abandoned: retire.future);
           if (!_current(epoch)) return;
           _accept(fresh, epoch);
         } catch (_) {
@@ -289,7 +294,7 @@ class SessionFolderSync {
       if (code == 'session-folders/conflict') {
         // Refresh, never replay a full old document (or clear on refresh error).
         try {
-          final fresh = await remote.get();
+          final fresh = await remote.get(abandoned: _retire?.future);
           if (_current(epoch)) _accept(fresh, epoch);
         } catch (_) {
           if (_current(epoch)) _fail('offline');
@@ -392,6 +397,8 @@ class SessionFolderSync {
   void dispose() {
     _disposed = true;
     _epoch++;
+    _retire?.complete();
+    _retire = null;
     final sub = _subscription;
     if (sub != null) unawaited(sub.cancel());
   }

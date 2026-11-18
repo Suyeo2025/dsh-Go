@@ -37,7 +37,10 @@ Future<void> pumpHarness(WidgetTester tester, {ValueChanged<Offset>? onListTap})
   usePhoneView(tester);
   await warmSheets(tester, deepy, [deepy.animFor(PetStateName.idle)]);
   await tester.pumpWidget(
-    testApp(ChatBottomHarness(onListTap: onListTap), overrides: petOverrides(pack: deepy, clock: clock)),
+    testApp(
+      ChatBottomHarness(onListTap: onListTap),
+      overrides: petOverrides(pack: deepy, clock: clock),
+    ),
   );
   container = ProviderScope.containerOf(tester.element(find.byType(ChatBottomHarness)));
   await _settle(tester);
@@ -112,7 +115,10 @@ Future<void> pumpBanner(WidgetTester tester, {double? bannerWidth}) async {
   addTearDown(tester.view.reset);
   await warmSheets(tester, deepy, [deepy.animFor(PetStateName.idle)]);
   await tester.pumpWidget(
-    testApp(_BannerHarness(bannerWidth: bannerWidth), overrides: petOverrides(pack: deepy, clock: clock)),
+    testApp(
+      _BannerHarness(bannerWidth: bannerWidth),
+      overrides: petOverrides(pack: deepy, clock: clock),
+    ),
   );
   container = ProviderScope.containerOf(tester.element(find.byType(_BannerHarness)));
   await _settle(tester);
@@ -151,7 +157,9 @@ Future<ScrollPosition> pumpList(WidgetTester tester, {bool underPet = true, Valu
   addTearDown(registry.dispose);
   await tester.pumpWidget(
     testApp(
-      Scaffold(body: underPet ? PetPerchScope(registry: registry, child: list) : list),
+      Scaffold(
+        body: underPet ? PetPerchScope(registry: registry, child: list) : list,
+      ),
       overrides: harness.overrides,
     ),
   );
@@ -264,10 +272,7 @@ void main() {
       expect(banner.width, greaterThan(300));
       expect(petLayer(tester).perch, PerchKind.banner);
       expect((_footY(tester) - banner.top).abs(), lessThanOrEqualTo(0.5));
-      expect(
-        (_footX(tester) - (banner.left + banner.width * PetPrefs.defaultPosition)).abs(),
-        lessThanOrEqualTo(0.5),
-      );
+      expect((_footX(tester) - (banner.left + banner.width * PetPrefs.defaultPosition)).abs(), lessThanOrEqualTo(0.5));
     });
   });
 

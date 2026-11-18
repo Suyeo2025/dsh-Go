@@ -10,23 +10,26 @@
 // drawer starts to move, then the grid's column animating under it — which
 // is what made opening and closing the drawer stutter. Kept expanded, opening
 // is one transform on the compositor.
-//
-// Only for a DSH Web without a narrow drawer of its own. 0.2.1-rc.5 folds a
-// narrow frame's sidebar into one (frame[data-sidebar-drawer], with its own
-// mask, menu button and gestures): then nothing here touches the sidebar,
-// and the app is told (`DshAppLayout`: "official") to lay the page out
-// around that drawer instead of its own (html[data-dsh-app-layout=official],
-// web_view_page.dart); "official-open" while that drawer is open (the app's
-// button steps aside: it would sit on the drawer's logo row). "app" says the
-// page has none: the app's drawer.
 (function () {
   if (window.__dshApp) return;
+  // Install the display default only here, before the page's styles. Declaring
+  // it first in the appended phone CSS would give it a later layer position.
+  var defaults = document.createElement('style');
+  defaults.id = 'dsh-app-phone-layers';
+  defaults.textContent = '@layer dsh-app-touch-defaults { @media (pointer: coarse) { ' +
+    ':where(:root[data-dsh-app-layout] [data-slot="main"] :is(a, span)[role="button"]:not([hidden], [hidden] *, [data-dsh-adapt="off"], [data-dsh-adapt="off"] *)) ' +
+    '{ display: inline-block; } } }';
+  document.head.insertBefore(defaults, document.head.firstChild);
   var OPEN = 'data-dsh-app-drawer';
 
   // The app picks the layout from the frame width (web_view_page.dart) and
-  // keeps it current through rotations and resizes.
+  // keeps it current through rotations and resizes. Below 768px DSH 0.2.2 on
+  // has a drawer of its own and ties `inert` on the page and the sidebar to its
+  // state, so nothing can slide over it: the app's buttons drive that one.
   function drawer() {
-    return document.documentElement.getAttribute('data-dsh-app-layout') === 'drawer';
+    if (document.documentElement.getAttribute('data-dsh-app-layout') !== 'drawer') return false;
+    var f = frame();
+    return !f || !f.hasAttribute('data-sidebar-drawer');
   }
 
   function frame() {
@@ -46,41 +49,21 @@
   // The toggle is the icon button in the sidebar's logo row, in both the rail
   // and the expanded state (its label is localized, so find it by place).
   function toggleButton() {
-    return document.querySelector(TOGGLE);
+    return document.querySelector(
+      '[data-slot="sidebar"] [class*="_logoRow"] button[class*="_iconButton"]'
+    );
   }
   var toggling = false;
-  // The official toggle takes focus when the app clicks it (rc.5 also
-  // focuses it as its own drawer opens), and focus shows its tooltip
-  // (「收起侧边栏 ⌥⌘B」), which then stayed over the page after the app's drawer
-  // closed. Focus the app moved there goes again: for a moment after each of
-  // the app's own clicks.
-  var TOGGLE = '[data-slot="sidebar"] [class*="_logoRow"] button[class*="_iconButton"]';
-  var quietUntil = 0;
-  function quietToggle() {
-    var a = document.activeElement;
-    if (a && a.closest && a.closest(TOGGLE)) a.blur();
-  }
-  document.addEventListener(
-    'focusin',
-    function (e) {
-      if (Date.now() > quietUntil || !e.target || !e.target.closest || !e.target.closest(TOGGLE)) return;
-      setTimeout(quietToggle, 0);
-    },
-    true
-  );
   function setExpanded(open) {
     if (expanded() === open) return;
     var b = toggleButton();
     if (!b) return;
     toggling = true;
-    quietUntil = Date.now() + 1000;
     try {
       b.click();
     } finally {
       toggling = false;
     }
-    quietToggle();
-    setTimeout(quietToggle, 60);
   }
 
   function sidebarOpen() {
@@ -105,60 +88,19 @@
     }
   }
 
-  // The page's own narrow drawer (rc.5): the frame says so, and holds its
-  // mask.
-  function officialDrawer() {
-    var f = frame();
-    return !!f && (f.hasAttribute('data-sidebar-drawer') || !!f.querySelector(':scope > [class*="_drawerMask"]'));
-  }
-
-  var reported = null;
-  function report(kind) {
-    if (reported === kind) return;
-    reported = kind;
-    try {
-      if (window.DshAppLayout) window.DshAppLayout.postMessage(kind);
-    } catch (e) {}
-  }
-
   // Ready for the drawer: the official sidebar expanded underneath (unless a
   // right panel needs its track), the drawer closed. Again whenever the
   // layout changes (rotation, a resize across the official breakpoint, which
-  // folds the sidebar again). A page with a drawer of its own is left alone;
-  // one without has to show its frame for a moment first (the frame is
-  // drawn before it says it is a drawer).
+  // folds the sidebar again).
   var settleTimer = 0;
-  var frameSeen = 0;
-  var APP_AFTER = 600;
-  // The page's own drawer opening and closing, told to the app.
-  var watched = null;
-  function officialState() {
-    var f = frame();
-    report(f && !f.hasAttribute('data-sidebar-collapsed') ? 'official-open' : 'official');
-  }
-  function watchOfficial(f) {
-    if (watched === f) return;
-    watched = f;
-    new MutationObserver(function () {
-      if (watched === f && officialDrawer()) officialState();
-    }).observe(f, { attributes: true, attributeFilter: ['data-sidebar-collapsed', 'data-sidebar-drawer'] });
-  }
   function settle(tries) {
     clearTimeout(settleTimer);
-    var f = frame();
-    if (f && officialDrawer()) {
-      if (f.hasAttribute(OPEN)) f.removeAttribute(OPEN);
-      officialState();
-      watchOfficial(f);
-      return;
-    }
     if (!drawer()) return;
-    if (f && !frameSeen) frameSeen = Date.now();
-    if (!f || !toggleButton() || Date.now() - frameSeen < APP_AFTER) {
+    var f = frame();
+    if (!f || !toggleButton()) {
       if (tries > 0) settleTimer = setTimeout(function () { settle(tries - 1); }, 200);
       return;
     }
-    report('app');
     if (!f.hasAttribute(OPEN)) setExpanded(!rightPanel());
   }
   settle(50);
@@ -295,7 +237,5 @@
     toggleSidebar: function () { setSidebar(!sidebarOpen()); },
     closeSidebar: function () { setSidebar(false); },
     sidebarOpen: sidebarOpen,
-    // What was told to the app (tests and the back bridge read it).
-    layout: function () { return reported; },
   };
 })();

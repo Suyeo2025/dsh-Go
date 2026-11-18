@@ -11,8 +11,8 @@
 //             the official modal layer and menus close on
 //   'popup'   a popover that closes on a touch elsewhere (the composer's
 //             suggestions, pickers, the Cordis panel) got one
-//   'drawer'  the app's drawer closed (phone layout, dsh_web_phone.js), or
-//             the page's own (rc.5's narrow frame), through its mask
+//   'drawer'  the sidebar as a drawer closed: the app's (phone layout) or
+//             DSH Web's own (official layout, phone widths)
 //   'panel'   the right panel covering the conversation (files, terminal)
 //             folded away
 //   'page'    the main area went up a level: a plugin's page to the list, a
@@ -134,20 +134,22 @@
       }
     }
 
-    // 3. The app's drawer (phone layout).
+    // 3. The sidebar as a drawer: the app's with the phone layout, DSH Web's
+    //    own in the official layout at phone widths (its toggle in the
+    //    sidebar's logo row is the way a person folds it). Only the official
+    //    layout: with the phone layout the frame is a drawer too, and its
+    //    sidebar stays expanded inside the app's.
     var app = window.__dshApp;
-    if (app && document.documentElement.getAttribute('data-dsh-app-layout') === 'drawer' && app.sidebarOpen()) {
+    var appLayout = document.documentElement.getAttribute('data-dsh-app-layout');
+    if (app && appLayout === 'drawer' && app.sidebarOpen()) {
       app.closeSidebar();
       return 'drawer';
     }
-
-    // 3b. The page's own drawer (rc.5's narrow frame), open: a touch on its
-    //     mask, as a person would close it.
     var f = frame();
-    if (f && f.hasAttribute('data-sidebar-drawer') && !f.hasAttribute('data-sidebar-collapsed')) {
-      var mask = f.querySelector(':scope > [class*="_drawerMask"]');
-      if (mask) {
-        mask.click();
+    if (appLayout !== 'drawer' && f && f.hasAttribute('data-sidebar-drawer') && !f.hasAttribute('data-sidebar-collapsed')) {
+      var fold = lastShown('[data-slot="sidebar"] [class*="_logoRow"] button[class*="_iconButton"]');
+      if (fold) {
+        fold.click();
         return 'drawer';
       }
     }

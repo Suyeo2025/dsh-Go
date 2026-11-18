@@ -46,7 +46,7 @@ final class LiveActivityChannel: NSObject {
       await LiveActivityDecision.answer(sessionId: sessionId, eventId: eventId, optionId: optionId, store: store)
     }
     WhaleWakeIntentHost.stop = { sessionId in await LiveActivityDecision.stop(sessionId: sessionId, store: store) }
-    WhaleWakeIntentHost.open = { url in _ = LinksChannel.shared.take(url) }
+    WhaleWakeIntentHost.open = { url in DshPlugin.open(url) }
     #if targetEnvironment(simulator)
       if let demo = UserDefaults.standard.string(forKey: "DSHGOLADemo") {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { store.demo(demo) }

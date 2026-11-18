@@ -20,9 +20,9 @@ void main() {
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(privacyChannel, null);
     });
-    final previousOverride = debugRemoteOnlyOverride;
-    debugRemoteOnlyOverride = true;
-    addTearDown(() => debugRemoteOnlyOverride = previousOverride);
+    final previousOverride = debugIosOverride;
+    debugIosOverride = true;
+    addTearDown(() => debugIosOverride = previousOverride);
 
     for (final hideTitles in [false, true]) {
       for (final current in [false, true]) {
@@ -72,7 +72,10 @@ void main() {
 
     await container.read(privacyProvider.notifier).setHideSessionTitles(true);
     expect(container.read(privacyProvider).hideSessionTitles, isTrue);
-    expect(SharedPreferences.getInstance().then((prefs) => prefs.getBool('privacy_hide_session_titles_v1')), completion(isTrue));
+    expect(
+      SharedPreferences.getInstance().then((prefs) => prefs.getBool('privacy_hide_session_titles_v1')),
+      completion(isTrue),
+    );
   });
 
   testWidgets('title privacy switch updates state and masks the title', (tester) async {

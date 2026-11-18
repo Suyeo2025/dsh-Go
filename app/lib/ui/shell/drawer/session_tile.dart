@@ -76,7 +76,7 @@ class SessionTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final hideTitle = isRemoteOnlyPlatform && ref.watch(privacyProvider.select((p) => p.hideSessionTitles)) && !current;
+    final hideTitle = isIosApp && ref.watch(privacyProvider.select((p) => p.hideSessionTitles)) && !current;
     final displayTitle = privacyMaskedTitle(hideTitle, title);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;

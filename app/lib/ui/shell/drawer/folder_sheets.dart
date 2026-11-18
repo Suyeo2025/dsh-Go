@@ -111,7 +111,7 @@ class DrawerViewSheet extends ConsumerWidget {
                       .setSort(value, seed: value == DrawerSort.manual ? drawerGroupOrders(ref.read) : const {}),
                 ),
               ),
-              if (isRemoteOnlyPlatform && canManual && sort == DrawerSort.manual)
+              if (isIosApp && canManual && sort == DrawerSort.manual)
                 Padding(
                   padding: _groupMargin.copyWith(left: SheetTitleBar.inset + 8, right: SheetTitleBar.inset + 8),
                   child: Text(l10n.sidebarManualSortHelp, style: Theme.of(context).textTheme.bodyMedium),
@@ -122,7 +122,7 @@ class DrawerViewSheet extends ConsumerWidget {
                   // A classification, independent of directory workspaces.
                   ListPageRow(
                     icon: AppIcons.newFolder,
-                    title: isRemoteOnlyPlatform ? l10n.sidebarNewClassification : l10n.shellNewFolder,
+                    title: isIosApp ? l10n.sidebarNewClassification : l10n.shellNewFolder,
                     chevron: false,
                     onTap: ref.watch(drawerViewProvider).foldersWritable
                         ? () => Navigator.of(context).pop(DrawerViewAction.newFolder)
@@ -131,11 +131,11 @@ class DrawerViewSheet extends ConsumerWidget {
                   if (hasFolders)
                     ListPageRow(
                       icon: AppIcons.manageFolders,
-                      title: isRemoteOnlyPlatform ? l10n.sidebarManageClassifications : l10n.shellManageFolders,
+                      title: isIosApp ? l10n.sidebarManageClassifications : l10n.shellManageFolders,
                       onTap: () => Navigator.of(context).pop(DrawerViewAction.manageFolders),
                     ),
                   // iOS workspace registration lives only in the scope sheet.
-                  if (!isRemoteOnlyPlatform)
+                  if (!isIosApp)
                     ListPageRow(
                       icon: AppIcons.add,
                       title: l10n.remoteWorkspaceAdd,
@@ -212,9 +212,7 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
     if (name.isEmpty || _saving) return;
     if (name != widget.initial?.name && widget.takenNames.contains(name)) {
       setState(
-        () => _problem = isRemoteOnlyPlatform
-            ? context.l10n.sidebarClassificationNameExists
-            : context.l10n.shellFolderNameExists,
+        () => _problem = isIosApp ? context.l10n.sidebarClassificationNameExists : context.l10n.shellFolderNameExists,
       );
       return;
     }
@@ -247,7 +245,7 @@ class _FolderEditorSheetState extends State<FolderEditorSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SheetTitleBar(
-              isRemoteOnlyPlatform
+              isIosApp
                   ? editing
                         ? l10n.sidebarEditClassification
                         : l10n.sidebarNewClassification
@@ -460,8 +458,7 @@ Future<FolderPick?> showMoveToFolderSheet(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SheetTitleBar(
-                title ??
-                    (isRemoteOnlyPlatform ? context.l10n.sidebarAssignClassification : context.l10n.shellMoveToFolder),
+                title ?? (isIosApp ? context.l10n.sidebarAssignClassification : context.l10n.shellMoveToFolder),
               ),
               if (description != null)
                 Padding(
@@ -495,9 +492,7 @@ Future<FolderPick?> showMoveToFolderSheet(
                     if (allowCreate)
                       ListPageRow(
                         icon: AppIcons.newFolder,
-                        title: isRemoteOnlyPlatform
-                            ? context.l10n.sidebarNewClassification
-                            : context.l10n.shellNewFolder,
+                        title: isIosApp ? context.l10n.sidebarNewClassification : context.l10n.shellNewFolder,
                         chevron: false,
                         onTap: () => Navigator.of(sheet).pop(const PickNewFolder()),
                       ),
@@ -506,9 +501,7 @@ Future<FolderPick?> showMoveToFolderSheet(
                         icon: AppIcons.noFolder,
                         title:
                             unfiledLabel ??
-                            (isRemoteOnlyPlatform
-                                ? context.l10n.sidebarRemoveClassification
-                                : context.l10n.shellMoveOutOfFolder),
+                            (isIosApp ? context.l10n.sidebarRemoveClassification : context.l10n.shellMoveOutOfFolder),
                         trailing: unfiledLabel != null && currentFolder == null
                             ? Icon(AppIcons.selected, size: 20, color: scheme.primary)
                             : null,
@@ -556,7 +549,7 @@ Future<FolderAction?> showFolderActionSheet(BuildContext context, DrawerFolder f
             ),
             ListPageRow(
               icon: AppIcons.delete,
-              title: isRemoteOnlyPlatform ? context.l10n.sidebarDeleteClassification : context.l10n.shellDeleteFolder,
+              title: isIosApp ? context.l10n.sidebarDeleteClassification : context.l10n.shellDeleteFolder,
               danger: true,
               chevron: false,
               onTap: () => Navigator.of(sheet).pop(FolderAction.delete),
@@ -608,7 +601,7 @@ class ManageFoldersSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SheetTitleBar(isRemoteOnlyPlatform ? l10n.sidebarManageClassifications : l10n.shellManageFolders),
+            SheetTitleBar(isIosApp ? l10n.sidebarManageClassifications : l10n.shellManageFolders),
             const FolderSyncStatus(),
             Flexible(
               child: Padding(

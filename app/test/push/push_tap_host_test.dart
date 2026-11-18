@@ -19,10 +19,14 @@ void main() {
   late FakeNative native;
 
   setUp(() {
-    debugRemoteOnlyOverride = true;
+    debugIosOverride = true;
     native = FakeNative();
     SharedPreferences.setMockInitialValues({
-      PushController.prefsKey: jsonEncode({'bridge': 'https://watch.example.com', 'hostId': 'direct-1', 'deviceId': 'd-1'}),
+      PushController.prefsKey: jsonEncode({
+        'bridge': 'https://watch.example.com',
+        'hostId': 'direct-1',
+        'deviceId': 'd-1',
+      }),
     });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       pushMethodChannel,
@@ -31,13 +35,15 @@ void main() {
   });
 
   tearDown(() {
-    debugRemoteOnlyOverride = null;
+    debugIosOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(pushMethodChannel, null);
   });
 
   testWidgets('a tap opens the conversation on the paired host; unmounting is clean', (tester) async {
     final container = ProviderContainer(
-      overrides: [secretStoreProvider.overrideWithValue(MemorySecretStore({PushController.deviceTokenKey: 'device-secret'}))],
+      overrides: [
+        secretStoreProvider.overrideWithValue(MemorySecretStore({PushController.deviceTokenKey: 'device-secret'})),
+      ],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(

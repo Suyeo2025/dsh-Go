@@ -1,4 +1,6 @@
-// Portions derived from PiPilot (https://github.com/CikeSeven/pi_pilot), MIT, Copyright (c) 2026 CikeSeven. See THIRD_PARTY_NOTICES.md.
+// SPDX-FileCopyrightText: 2026 CikeSeven
+// SPDX-License-Identifier: MIT
+// See THIRD_PARTY_NOTICES.md.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -15,6 +17,7 @@ import '../../pets/pet_overlay_bridge.dart';
 import '../../platform/platform_caps.dart';
 import '../../push/push_tap_host.dart';
 import '../../state/adaptive_layout_state.dart';
+import '../../state/android_features.dart';
 import '../../state/outline_state.dart';
 import '../../state/drawer_view_state.dart'
     show drawerScopeProvider, drawerSelectableIds, drawerSelectionProvider, watchDrawerBlocks;
@@ -24,14 +27,17 @@ import '../bots/bot_alerts.dart';
 import '../chat/chat_screen.dart';
 import '../chat/composer_toast.dart' show composerToastGap;
 import '../engine/engine_screen.dart';
+import '../engine/reset_outcome.dart';
 import '../features/all_features_page.dart';
 import '../forum/forum_link_host.dart';
 import '../notify/background_net_host.dart';
+import '../notify/background_pause_host.dart';
 import '../notify/chat_alert_host.dart';
 import '../notify/voice_model_host.dart';
 import '../plugins/plugins_screen.dart';
 import '../pets/pet_settings_page.dart';
 import '../phone/phone_stop_watcher.dart';
+import '../phone/system_actions_host.dart';
 import '../remote/host_switcher.dart' show showHostSheet;
 import '../remote/remote_screen.dart';
 import '../safe_mode/safe_mode_notice_listener.dart';
@@ -39,6 +45,7 @@ import '../session/session_detail_page.dart';
 import '../settings/search/settings_search_page.dart';
 import '../settings/settings_screen.dart';
 import '../share_code/share_code_host.dart';
+import '../tavern/tavern_intake.dart';
 import '../star/star_prompt_host.dart';
 import '../theme/theme.dart';
 import '../update/update_launch_check.dart';
@@ -144,8 +151,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
   );
 
   /// [QuickPanel.width], plus what it covers on a phone on its side.
-  double _quickPanelWidth(BuildContext context) =>
-      math.min(QuickPanel.width + MediaQuery.paddingOf(context).right, MediaQuery.sizeOf(context).width - 56);
+  double _quickPanelWidth(BuildContext context) => math.min(
+    (ref.read(currentSessionProvider) == null ? QuickPanel.width : QuickPanel.conversationWidth) +
+        MediaQuery.paddingOf(context).right,
+    MediaQuery.sizeOf(context).width - 56,
+  );
 
   void _slideOpen(AnimationController side) {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -322,7 +332,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     // No quick panel beside a sidebar (the swipes are off there), or once
     // it's turned off: one left open goes, at once, as the window changes.
     final sidebar = layout.left == LeftPane.sidebar;
-    final quickPanelOn = !sidebar && ref.watch(quickPanelProvider.select((p) => p.available));
+    // With a conversation open the panel has that to show, whatever shortcuts it lists.
+    final quickPanelOn =
+        !sidebar && ref.watch(quickPanelProvider.select((p) => p.available || (p.swipe && sessionId != null)));
     if (!quickPanelOn && _quickPanel.value > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _quickPanel.value = 0;
@@ -356,6 +368,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                 drawer: _drawer,
                 identityBar: _identityBar,
                 width: width,
+
                 // Hardware keyboard: ⌘N, ⌘K, ⌘⇧[ / ], ⌘., ⌘,, ⌘\, ⌘⇧D, ⌘/.
                 // Multi-select: ⌘A, Esc, Delete / ⌫, ⇧-click ranges.
                 child: _SelectionKeys(
@@ -374,9 +387,17 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                           // Notifications: routes taps, raises the in-app banner (draws nothing here).
                           ChatAlertHost(onReveal: _revealChat),
                           // iOS: push notification taps open their conversation (draws nothing).
-                          if (isRemoteOnlyPlatform) PushTapHost(onReveal: _revealChat),
-                          // Background running cut off by the phone: one line under the header (draws nothing here).
-                          const BackgroundNetHost(),
+                          if (isIosApp) PushTapHost(onReveal: _revealChat),
+                          // Background running cut off by the phone, or on HarmonyOS suspended with the app.
+                          if (ref.watch(androidSystemFeaturesProvider))
+                            const BackgroundNetHost()
+                          else ...[
+                            const BackgroundPauseHost(),
+                            if (ref.watch(operatingSystemProvider) == 'ohos') ...[
+                              const SystemActionsHost(),
+                              const ResetReceiptHost(),
+                            ],
+                          ],
                           // Daily update check + install resume (draws nothing).
                           const UpdateLaunchCheck(),
                           // The voice model chosen during setup: download, resume, ready / failed notices (draws nothing).
@@ -387,6 +408,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                           const LinkHost(),
                           // Share codes (分享码): registers its links and files with the router.
                           const ShareCodeHost(),
+                          // Character cards opened with the app: into 酒馆.
+                          const TavernIntakeHost(),
                           // Share sheet, launcher shortcuts, the tile: into the chat (draws nothing).
                           SystemEntryHost(onReveal: _revealChat),
                           // Forum links (sign-in return, topics): registers them with the router.
@@ -490,7 +513,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                                 animation: _quickPanel,
                                 width: _quickPanelWidth(context),
                                 fromRight: true,
-                                drawer: QuickPanel(motion: _quickPanel, onOpen: _openDestination),
+                                drawer: QuickPanel(
+                                  motion: _quickPanel,
+                                  onOpen: _openDestination,
+                                  sessionId: _quickPanelOpen ? sessionId : null,
+                                ),
                                 onClose: _closeQuickPanel,
                               ),
                             ),

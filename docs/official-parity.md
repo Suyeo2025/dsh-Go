@@ -4,7 +4,7 @@
 >
 > 依据：官方一侧读 `@deepseek-ai/dsh-client-ui-*`、`dsh-client-ui-entry-customization` 等包的 README；App 一侧每条状态都给了代码位置（相对 `app/`、`packages/`）。原生页面和流程的“有”，指代码和测试已就位；没有在真机上跑过的标「待真机」。
 >
-> 范围：同一份对照同时适用于 Android 和 iOS。iOS 版是纯远程客户端（`isRemoteOnlyPlatform`，`app/lib/platform/platform_caps.dart`），主要连「直连主机」（用户服务器上的官方 `dsh web`，没有 dsh-Go 引擎桥）；表里写 Android 的地方（本机引擎、桌面快捷方式、快速设置磁贴等）iOS 没有。
+> 范围：同一份对照同时适用于 Android 和 iOS。iOS 版自 2026-11 合入上游后同时支持本机引擎（NodeMobile，`runtime/ios/`）和远程主机，远程时主要连「直连主机」（用户服务器上的官方 `dsh web`，没有 dsh-Go 引擎桥）；表里写 Android 的地方（桌面快捷方式、快速设置磁贴等）iOS 多数没有，iOS 本机引擎的差异见 `app/ios/README.md`。
 
 结论：官方网页端（`dsh-client-ui-*`、`dsh-experimental-client-ui-*`、打包后的 `dsh-web-frontend`）用户能碰到的功能，App 里基本都有入口，而且大多有原生页面或原生流程（Cordis 插件面板的批准运行和插件界面仍在网页版）。按 rc.5 重核后，仍没有的只有这几项：会话列表的「按工作区树」视图与手动拖拽排序、右侧栏的 Split / Fullscreen、「创建你的插件」（创造模式草稿）入口、网页版 `Work details` 四档详细度在 App 自己聊天页的对应；对话详情里的子代理续聊 / 打断已经走官方 `subagents/*`，不算缺口（见 P2-7 一行）。0.2.2 新增的 forge、个性化推荐卡片、账号通知和统计视图目前不做逐项原生实现，统一保留网页版入口兜底。其余「全部功能」优先原生入口，网页版仅保留独立入口和语音插件设置。汇总页在「全部功能」：抽屉底部身份栏的全部功能键、输入框 `/全部功能`；它只放「现在去做」的功能，设置类入口集中在 设置 里，末尾留一组「设置」快捷卡。设置本身按意图分组（AI、能力、外观、通用、主机、帮助与关于），首页顶部可以搜索（`docs/design/settings-ia.md`）。
 
@@ -225,6 +225,6 @@
 以下是更早就在这里的条目，仍然有效：
 
 - **下载会话日志（`/export`）**：☑️ 已原生实现（`lib/ui/features/session_export_page.dart`）。和官方一样 GET `api/session.export?sessionId=…&includeDescendants=true` 拿 ZIP（`dsh-session-<id>.zip`），然后走系统分享或存到「下载/DSH」。入口：输入框 `/export`、全部功能 › 导出对话日志。经 DSH Remote 中转的主机没有 HTTP 通道，导不了，页面会说明。
-- **凭据遮挡**：☑️ 已原生实现（`lib/ui/chat/secret_mask.dart`），匹配规则照官方 `lib/client.js` 移植。
+- **凭据遮挡**：☑️ 已原生实现（`lib/ui/chat/secret_mask.dart`），匹配规则与官方 `lib/client.js` 一致。
 - **原生化候选**：Cordis 的批准运行和插件界面（目前在网页版）。
 - **待真机验证**：iOS 回前台的连接恢复、宠物避让、iPad 三栏取舍与快捷键 / 左右对比；深链在手机 WebView 里是否都落对（rc.5 页面没有重测）；SSH 主机的网页版；原生终端的软键盘与快捷键行；语音输入（系统识别与引擎插件两条路）；订阅登录失效后「重新登录」的整条路径；DS Bot 通知点开的跳转。

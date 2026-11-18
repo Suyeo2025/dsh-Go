@@ -198,7 +198,7 @@ class SelectionActionBar extends ConsumerWidget {
             Expanded(
               child: _ActionKey(
                 icon: AppIcons.moveToFolder,
-                label: isRemoteOnlyPlatform ? l10n.sidebarAssignClassification : l10n.shellMoveToFolder,
+                label: isIosApp ? l10n.sidebarAssignClassification : l10n.shellMoveToFolder,
                 onTap: none || busy ? null : onMove,
               ),
             ),

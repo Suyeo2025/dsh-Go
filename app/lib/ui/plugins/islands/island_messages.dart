@@ -150,10 +150,7 @@ IslandMessage? parseIslandMessage(String raw) {
       final code = json['code'];
       final detail = text(json['detail']) ?? '';
       final absentConfig =
-          json['t'] == 'empty' &&
-          slot == 'plugins.bundle.config' &&
-          code == 'slot-missing' &&
-          detail == 'absent';
+          json['t'] == 'empty' && slot == 'plugins.bundle.config' && code == 'slot-missing' && detail == 'absent';
       return IslandGaveUp(
         slot: slot,
         failure: absentConfig

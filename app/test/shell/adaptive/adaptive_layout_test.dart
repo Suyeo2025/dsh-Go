@@ -197,6 +197,56 @@ void main() {
       expect(_resolve(1280, panelOpen: false).left, LeftPane.sidebar);
       expect(_resolve(1280).left, LeftPane.rail);
     });
+
+    // Upstream's grid-step fix (#971) guards the edge where all three columns
+    // start to fit. Here that edge is the chat's reading width between them
+    // (320 + 744 + 420 = 1484), not 600: widening past it must not fold the
+    // sidebar again, and the panel keeps its width either way.
+    test('widening past the three-column edge does not fold the sidebar', () {
+      expect(_resolve(1483).left, LeftPane.rail);
+      for (final width in [1484.0, 1485.0, 1486.0, 1487.0, 1488.0]) {
+        final layout = _resolve(width);
+        expect(layout.left, LeftPane.sidebar, reason: '$width');
+        expect(layout.panelShown, isTrue, reason: '$width');
+        expect(layout.chatRect.width, greaterThanOrEqualTo(AdaptiveMetrics.chatBesideBoth), reason: '$width');
+        expect(layout.panelWidth, 420, reason: '$width');
+      }
+    });
+
+    test('a folded sidebar can still be expanded at the three-column edge', () {
+      final folded = _resolve(1484, sidebarOpen: false);
+      expect(folded.left, LeftPane.rail);
+      expect(folded.sidebarFits, isTrue);
+      expect(folded.menuAction, MenuAction.expand);
+      final unfolded = _resolve(1484);
+      expect(unfolded.menuAction, MenuAction.collapse);
+      expect(unfolded.chatRect.width, greaterThanOrEqualTo(AdaptiveMetrics.chatBesideBoth));
+      expect(unfolded.panelWidth, folded.panelWidth);
+    });
+
+    for (final padding in [
+      EdgeInsets.zero,
+      const EdgeInsets.only(right: 16),
+      const EdgeInsets.only(left: 32),
+      const EdgeInsets.symmetric(horizontal: 48),
+      const EdgeInsets.fromLTRB(17, 24, 41, 16),
+    ]) {
+      test('sidebar availability is monotonic with $padding', () {
+        var fitted = false;
+        for (var width = 840.0; width <= 1600; width += 0.25) {
+          final layout = _resolve(width, padding: padding);
+          final reason = '$width, $padding';
+          if (fitted) expect(layout.sidebarFits, isTrue, reason: reason);
+          fitted = layout.sidebarFits;
+          if (layout.left == LeftPane.sidebar) {
+            expect(layout.chatRect.width, greaterThanOrEqualTo(600), reason: reason);
+            expect(layout.panelWidth, inInclusiveRange(360, 420), reason: reason);
+            expect(layout.panelWidth % 4, 0, reason: reason);
+          }
+        }
+        expect(fitted, isTrue);
+      });
+    }
   });
 
   test('equal inputs, equal layouts', () {

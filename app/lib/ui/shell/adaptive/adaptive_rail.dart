@@ -64,11 +64,7 @@ class AdaptiveRail extends ConsumerWidget {
     final name = ref.watch(hostNameProvider(host)) ?? (host.isLocal ? l10n.commonThisPhone : l10n.commonRemoteHost);
     final status = watchHostStatus(ref, host);
     final workspace = ref.watch(selectedWorkspaceProvider);
-    final identity = [
-      name,
-      if (workspace != null) workspaceTitle(workspace),
-      status.label,
-    ].join(' · ');
+    final identity = [name, if (workspace != null) workspaceTitle(workspace), status.label].join(' · ');
     const gap = SizedBox(height: AdaptiveMetrics.gap);
     return Padding(
       padding: EdgeInsets.fromLTRB(

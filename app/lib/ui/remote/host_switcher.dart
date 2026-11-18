@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
-import '../../platform/platform_caps.dart';
 import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_state.dart';
 import '../../state/connection_state.dart';
@@ -12,6 +11,7 @@ import '../../state/hosts_state.dart';
 import '../common/app_sheet.dart';
 import '../common/sheet_title_bar.dart';
 import '../common/status_chip.dart';
+import '../companion/companion_page.dart';
 import '../onboarding/local_install.dart';
 import '../settings/settings_widgets.dart';
 import '../theme/app_icons.dart';
@@ -99,8 +99,10 @@ class HostSheet extends ConsumerWidget {
     }
 
     // 本机 without its runtime: the row installs it, and switches to it once
-    // installed (leaving the install page keeps the current host).
+    // installed (leaving the install page keeps the current host). A build
+    // without the runtime has no 本机 row at all.
     final localMissing = ref.watch(localRuntimeProvider.select((s) => s.status.runtimeMissing));
+    final localAvailable = ref.watch(localRuntimeProvider.select((s) => s.available));
     void installLocal() {
       final navigator = Navigator.of(context);
       navigator.pop();
@@ -120,8 +122,7 @@ class HostSheet extends ConsumerWidget {
               SheetGroup(
                 margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
                 children: [
-                  // No engine on a remote-only device (iOS): nothing to switch back to.
-                  if (!isRemoteOnlyPlatform)
+                  if (localAvailable)
                     _HostRow(
                       host: HostRef.local,
                       title: l10n.commonThisPhone,
@@ -169,6 +170,17 @@ class HostSheet extends ConsumerWidget {
               SheetGroup(
                 margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
                 children: [
+                  SettingsTile(
+                    icon: AppIcons.pet,
+                    tinted: false,
+                    title: l10n.companionTitle,
+                    subtitle: l10n.companionEntrySubtitle,
+                    onTap: () {
+                      final navigator = Navigator.of(context);
+                      navigator.pop();
+                      unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const CompanionPage())));
+                    },
+                  ),
                   SettingsTile(
                     icon: ssh.isEmpty && direct.isEmpty && relayHosts.isEmpty ? AppIcons.add : AppIcons.configure,
                     tinted: false,
