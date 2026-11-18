@@ -2038,7 +2038,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                     ),
                                   ),
                                   child: mention
-                                      ? MentionPicker(key: const ValueKey('mention'), controller: _mentions)
+                                      ? TextFieldTapRegion(
+                                          key: const ValueKey('mention'),
+                                          groupId: _composerGroup,
+                                          child: MentionPicker(controller: _mentions),
+                                        )
                                       : content == null
                                       ? const SizedBox(key: ValueKey('none'), width: double.infinity)
                                       : TextFieldTapRegion(

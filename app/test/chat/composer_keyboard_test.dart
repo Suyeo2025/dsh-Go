@@ -183,4 +183,54 @@ void main() {
       KeyEventResult.ignored,
     );
   });
+
+  group('a tap outside the composer', () {
+    Future<FocusNode> pumpBelowList(WidgetTester tester) async {
+      final input = TextEditingController(text: '草稿');
+      final focus = FocusNode();
+      addTearDown(input.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: Column(
+              children: [
+                const Expanded(child: SizedBox.expand(key: ValueKey('list'))),
+                Composer(
+                  controller: input,
+                  focusNode: focus,
+                  connected: true,
+                  running: false,
+                  onSend: () {},
+                  onStop: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      return focus;
+    }
+
+    testWidgets('puts the keyboard away on iOS; a tap on the composer keeps it', (tester) async {
+      final focus = await pumpBelowList(tester);
+      // On the card itself (its send key area): still typing.
+      await tester.tapAt(tester.getBottomRight(find.byType(Composer)) - const Offset(24, 24));
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('list'))));
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('leaves Android as it was (the back key does it)', (tester) async {
+      final focus = await pumpBelowList(tester);
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('list'))));
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
 }
