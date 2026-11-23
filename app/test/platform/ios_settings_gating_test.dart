@@ -132,28 +132,23 @@ void main() {
       _asIos();
       final link = _SignedInLink();
       addTearDown(link.close);
-      final page = await _openWeb<Widget>(
+      // The page itself needs a WebView platform; the access it is built from is the host URL.
+      final access = await _openWeb<DshWebAccess>(
         tester,
         host: _direct,
         link: link,
-        probe: (context, ref) => dshWebPage(context, ref),
+        probe: (context, ref) => ref.read(dshWebAccessProvider),
       );
-      expect(page, isA<WebViewPage>());
-      expect((page! as WebViewPage).url, Uri.parse('https://dsh.example.com/'));
-      expect(find.byType(SnackBar), findsNothing);
+      expect((access! as DirectDshWeb).url, Uri.parse('https://dsh.example.com/'));
     });
 
     testWidgets('a direct host not signed in: nothing, and a SnackBar says to connect first', (tester) async {
       _asIos();
       final link = _SignedOutLink();
       addTearDown(link.close);
-      final page = await _openWeb<Widget>(
-        tester,
-        host: _direct,
-        link: link,
-        probe: (context, ref) => dshWebPage(context, ref),
-      );
-      expect(page, isNull);
+      await _openWeb<void>(tester, host: _direct, link: link, probe: (context, ref) => openDshWeb(context, ref));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(WebViewPage), findsNothing);
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.textContaining('服务器'), findsWidgets);
     });
@@ -170,12 +165,9 @@ void main() {
     });
 
     testWidgets('the local engine is unchanged (LocalWebScreen)', (tester) async {
-      final page = await _openWeb<Widget>(
-        tester,
-        host: HostRef.local,
-        probe: (context, ref) => dshWebPage(context, ref),
-      );
-      expect(page, isA<LocalWebScreen>());
+      await _openWeb<void>(tester, host: HostRef.local, probe: (context, ref) => openDshWeb(context, ref));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(LocalWebScreen), findsOneWidget);
     });
   });
 

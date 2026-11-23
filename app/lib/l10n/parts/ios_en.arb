@@ -119,5 +119,6 @@
   "iosPetPipErrorClosed": "Picture-in-picture was closed",
   "iosPetPipErrorOther": "Picture-in-picture stopped ({code})",
   "iosPetPipChoosePetHint": "Pick one in pet settings",
-  "iosPetPipReopen": "Get picture-in-picture ready again"
+  "iosPetPipReopen": "Get picture-in-picture ready again",
+  "remoteOtherMethods": "Other methods"
 }

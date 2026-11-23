@@ -70,6 +70,7 @@ class ShareCardStyle extends ChangeNotifier {
     template: templateFor(Theme.of(context).brightness),
     showQuestion: _showQuestion,
     showMeta: _showMeta,
+    accent: DshSurfaces.of(context).accent,
   );
 }
 
@@ -100,6 +101,8 @@ class _ShareImagePageState extends ConsumerState<ShareImagePage> {
   final _cardKey = GlobalKey(debugLabel: 'share card');
   late final ShareCardStyle _style = widget.style ?? ShareCardStyle();
   late ShareContent _content = widget.content;
+  // Pin messages, resolved theme and toggles until the export finishes.
+  ShareCard? _exportCard;
   _Busy? _busy;
   bool _saved = false;
   String? _error;
@@ -137,12 +140,13 @@ class _ShareImagePageState extends ConsumerState<ShareImagePage> {
     final origin = shareOriginOf(context);
     setState(() {
       _busy = busy;
+      _exportCard = _style.card(context, _content);
       _error = null;
     });
     String? error;
     var dismissed = false;
     try {
-      await settleShareCard(context, _content);
+      await settleShareCard(context, _exportCard!.content);
       final png = await captureShareCard(_cardKey);
       final file = await exporter.write(png);
       if (busy == _Busy.sharing) {
@@ -164,6 +168,7 @@ class _ShareImagePageState extends ConsumerState<ShareImagePage> {
     if (!mounted) return;
     setState(() {
       _busy = null;
+      _exportCard = null;
       _error = error;
       _saved = busy == _Busy.saving && error == null && !dismissed;
     });
@@ -179,32 +184,33 @@ class _ShareImagePageState extends ConsumerState<ShareImagePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final content = _content;
+    final card = _exportCard ?? _style.card(context, _content);
+    final content = card.content;
     final style = _style;
-    final template = style.templateFor(Theme.of(context).brightness);
+    final template = card.template;
     final options = [
       if (content.hasQuestion)
         ShareToggle(
           label: l10n.viewShareQuestion,
-          selected: style.showQuestion,
-          onSelected: () => style.showQuestion = !style.showQuestion,
+          selected: card.showQuestion,
+          onSelected: _busy == null ? () => style.showQuestion = !style.showQuestion : null,
         ),
       if (content.hasMeta)
         ShareToggle(
           label: l10n.viewShareModelSteps,
-          selected: style.showMeta,
-          onSelected: () => style.showMeta = !style.showMeta,
+          selected: card.showMeta,
+          onSelected: _busy == null ? () => style.showMeta = !style.showMeta : null,
         ),
     ];
     final choices = [
       SegmentedPill<ShareTemplate>(
         segments: [for (final t in ShareTemplate.values) PillSegment(t, t.label)],
         selected: template,
-        onChanged: (t) => style.template = t,
+        onChanged: _busy == null ? (t) => style.template = t : null,
       ),
       if (options.isNotEmpty) ...[const SizedBox(height: 12), Wrap(spacing: 8, runSpacing: 8, children: options)],
     ];
-    final preview = ShareCardPreview(boundaryKey: _cardKey, card: style.card(context, content));
+    final preview = ShareCardPreview(boundaryKey: _cardKey, card: card);
     final actions = ShareStatusBar(
       error: _error,
       child: ShareActionBar(
@@ -375,7 +381,7 @@ class ShareToggle extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onSelected;
+  final VoidCallback? onSelected;
 
   static const height = 32.0;
   static const padding = 12.0;
@@ -387,10 +393,12 @@ class ShareToggle extends StatelessWidget {
     return Semantics(
       label: label,
       button: true,
+      enabled: onSelected != null,
       selected: selected,
       onTap: onSelected,
       excludeSemantics: true,
       child: Pressable(
+        enabled: onSelected != null,
         onTap: onSelected,
         child: Container(
           key: ValueKey('share-toggle-$label'),
@@ -476,7 +484,7 @@ class ShareCardPreview extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.fitWidth,
                       alignment: Alignment.topCenter,
-                      child: RepaintBoundary(
+                      child: ShareCaptureBoundary(
                         key: boundaryKey,
                         child: ExcludeSemantics(child: card),
                       ),

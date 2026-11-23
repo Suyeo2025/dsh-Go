@@ -16,6 +16,8 @@ import UserNotifications
     UNUserNotificationCenter.current().delegate = self
     NotifyActions.register()
     LiveActivityChannel.shared.prepare()
+    // 停止 on the local live activity (IOSLiveActivity) can launch the app in the background.
+    IOSLiveActivity.shared.prepare()
     excludeFontsFromBackup()
     forgetPreviousInstall()
     #if DSH_PHONE_SELF_RUNNER_DIAGNOSTICS

@@ -59,6 +59,7 @@ class ChatHeader extends ConsumerStatefulWidget {
     this.onOpenDrawer,
     this.onTitleTap,
     this.onNewChat,
+    this.onCall,
     this.scrolledUnder,
   });
 
@@ -75,6 +76,9 @@ class ChatHeader extends ConsumerStatefulWidget {
   final VoidCallback? onOpenDrawer;
   final VoidCallback? onTitleTap;
   final VoidCallback? onNewChat;
+
+  /// 「语音通话」 with this conversation; the key sits before 新对话's.
+  final VoidCallback? onCall;
 
   /// Whether content has scrolled under the bar, 0..1. Drives the top fade:
   /// at rest the page is one clean surface, the fade only appears once there is
@@ -126,10 +130,13 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dsh = DshColors.of(context);
+    final themeStyle = DshThemeStyle.of(context);
+    final headerButtonStyle = themeStyle.headerGlass(colors);
     final top = MediaQuery.paddingOf(context).top;
     final barHeight = ChatHeader.barHeightOf(context);
     final pillHeight = ChatHeader.pillHeightOf(context);
-    final titleStyle = theme.textTheme.titleSmall?.copyWith(fontSize: 15, height: 1.3);
+    final baseTitleStyle = theme.textTheme.titleSmall?.copyWith(fontSize: 15, height: 1.3);
+    final titleStyle = baseTitleStyle == null ? null : themeStyle.headerTitleTextStyle(baseTitleStyle);
     final statusStyle = theme.textTheme.labelSmall?.copyWith(fontSize: 11, height: 1.25);
     final titleFloor = _titleFloor(context, statusStyle);
     // The schedule clock widens the pill by this much over its plain right
@@ -175,6 +182,7 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                             dimension: 44,
                             child: GlassSurface(
                               tier: GlassTier.chrome,
+                              style: headerButtonStyle,
                               circle: true,
                               grouped: true,
                               onTap: widget.onOpenDrawer,
@@ -190,6 +198,7 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                     hint: widget.onTitleTap == null ? null : l10n.chatViewChatDetails,
                     child: GlassSurface(
                       tier: GlassTier.chrome,
+                      style: headerButtonStyle,
                       stadium: true,
                       grouped: true,
                       onTap: widget.onTitleTap,
@@ -268,9 +277,13 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                       null => null,
                     },
                   ),
-                  // Mirrors the menu key; gone on the new-chat screen. On a
-                  // wide window the key that unfolds 对话详情 follows it.
-                  _HeaderAside(newChat: widget.onNewChat, narrow: MediaQuery.sizeOf(context).width < 520),
+                  // 语音通话, 新对话 and (wide) the 对话详情 key; on a narrow
+                  // phone the last two fold into one overflow key.
+                  _HeaderAside(
+                    call: widget.onCall,
+                    newChat: widget.onNewChat,
+                    narrow: MediaQuery.sizeOf(context).width < 520,
+                  ),
                 ],
               ),
             ),
@@ -302,96 +315,113 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
   }
 }
 
-/// Keeps the title pill ahead of secondary round shortcuts on narrow phones.
+/// 语音通话, then 新对话 (it mirrors the menu key and is gone on the new-chat
+/// screen), then the key that unfolds 对话详情 on a wide window. On a narrow
+/// phone 新对话 and 对话详情 fold into one overflow key so the title pill
+/// keeps its width.
 class _HeaderAside extends ConsumerWidget {
-  const _HeaderAside({required this.newChat, required this.narrow});
+  const _HeaderAside({required this.call, required this.newChat, required this.narrow});
 
+  final VoidCallback? call;
   final VoidCallback? newChat;
   final bool narrow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
+    final style = DshThemeStyle.of(context).headerGlass(colors);
     final showsDetails = AdaptiveChrome.maybeOf(context)?.showsPanelKey ?? false;
-    if (!narrow) {
+    Widget roundKey({
+      Key? key,
+      required VoidCallback onTap,
+      required String tooltip,
+      required IconData icon,
+      double size = 22,
+    }) => Padding(
+      padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+      child: SizedBox.square(
+        key: key,
+        dimension: 44,
+        child: GlassSurface(
+          tier: GlassTier.chrome,
+          style: style,
+          circle: true,
+          grouped: true,
+          onTap: onTap,
+          child: Tooltip(
+            message: tooltip,
+            child: Center(
+              child: Icon(icon, size: size, color: colors.onSurface),
+            ),
+          ),
+        ),
+      ),
+    );
+    final callKey = switch (call) {
+      final onCall? => roundKey(
+        key: const ValueKey('chat-call'),
+        onTap: onCall,
+        tooltip: context.l10n.speechCallTile,
+        icon: AppIcons.call,
+        size: 21,
+      ),
+      null => null,
+    };
+    final actionCount = (newChat == null ? 0 : 1) + (showsDetails ? 1 : 0);
+    if (!narrow || actionCount < 2) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          ?callKey,
           SmoothSize(
             duration: AppMotion.of(context, AppMotion.quick),
-            child: newChat == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
-                    child: SizedBox.square(
-                      key: const ValueKey('chat-new-chat'),
-                      dimension: 44,
-                      child: GlassSurface(
-                        tier: GlassTier.chrome,
-                        circle: true,
-                        grouped: true,
-                        onTap: newChat,
-                        child: Tooltip(
-                          message: context.l10n.commonNewChat,
-                          child: Center(
-                            child: Icon(AppIcons.newChat, size: 22, color: Theme.of(context).colorScheme.onSurface),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+            child: switch (newChat) {
+              final onNewChat? => roundKey(
+                key: const ValueKey('chat-new-chat'),
+                onTap: onNewChat,
+                tooltip: context.l10n.commonNewChat,
+                icon: AppIcons.newChat,
+              ),
+              null => const SizedBox.shrink(),
+            },
           ),
           const DetailPanelKey(),
         ],
       );
     }
-    final actionCount = (newChat == null ? 0 : 1) + (showsDetails ? 1 : 0);
-    if (actionCount == 0) return const SizedBox.shrink();
-    if (actionCount == 1) {
-      if (newChat == null) return const DetailPanelKey();
-      return Padding(
-        padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
-        child: SizedBox.square(
-          key: const ValueKey('chat-new-chat'),
-          dimension: 44,
-          child: GlassSurface(
-            tier: GlassTier.chrome,
-            circle: true,
-            grouped: true,
-            onTap: newChat,
-            child: Tooltip(
-              message: context.l10n.commonNewChat,
-              child: Center(child: Icon(AppIcons.newChat, size: 22, color: Theme.of(context).colorScheme.onSurface)),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?callKey,
+        Padding(
+          padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+          child: SizedBox.square(
+            dimension: 44,
+            child: GlassSurface(
+              tier: GlassTier.chrome,
+              style: style,
+              circle: true,
+              grouped: true,
+              child: PopupMenuButton<String>(
+                key: const ValueKey('chat-header-overflow'),
+                tooltip: context.l10n.commonMore,
+                padding: EdgeInsets.zero,
+                iconSize: 22,
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                icon: Icon(AppIcons.more, color: colors.onSurface),
+                onSelected: (action) {
+                  if (action == 'new-chat') newChat?.call();
+                  if (action == 'details') ref.read(layoutPrefsProvider.notifier).setPanelOpen(true);
+                },
+                itemBuilder: (context) => [
+                  if (newChat != null) PopupMenuItem(value: 'new-chat', child: Text(context.l10n.commonNewChat)),
+                  if (showsDetails) PopupMenuItem(value: 'details', child: Text(context.l10n.shellChatDetails)),
+                ],
+              ),
             ),
           ),
         ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
-      child: SizedBox.square(
-        dimension: 44,
-        child: GlassSurface(
-          tier: GlassTier.chrome,
-          circle: true,
-          grouped: true,
-          child: PopupMenuButton<String>(
-            key: const ValueKey('chat-header-overflow'),
-            tooltip: context.l10n.commonMore,
-            padding: EdgeInsets.zero,
-            iconSize: 22,
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            icon: Icon(AppIcons.more, color: Theme.of(context).colorScheme.onSurface),
-            onSelected: (action) {
-              if (action == 'new-chat') newChat?.call();
-              if (action == 'details') ref.read(layoutPrefsProvider.notifier).setPanelOpen(true);
-            },
-            itemBuilder: (context) => [
-              if (newChat != null) PopupMenuItem(value: 'new-chat', child: Text(context.l10n.commonNewChat)),
-              if (showsDetails) PopupMenuItem(value: 'details', child: Text(context.l10n.shellChatDetails)),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

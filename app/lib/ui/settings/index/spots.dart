@@ -813,6 +813,20 @@ abstract final class Spots {
     keywords: (l) => l.searchKwPhoneAutoCollapse,
     condition: SpotCondition.phoneControlOn,
   );
+  static final phoneEdgeGlow = SettingSpot(
+    'phone-edge-glow',
+    page: SettingsPageId.phone,
+    title: (l) => l.phoneEdgeGlow,
+    keywords: (l) => l.searchKwPhoneEdgeGlow,
+    condition: SpotCondition.phoneControlOn,
+  );
+  static final phoneSystemIsland = SettingSpot(
+    'phone-system-island',
+    page: SettingsPageId.phone,
+    title: (l) => l.phoneSystemIsland,
+    keywords: (l) => l.searchKwPhoneSystemIsland,
+    condition: SpotCondition.phoneControlOn,
+  );
   static final phoneReturn = SettingSpot(
     'phone-return',
     page: SettingsPageId.phone,
@@ -1219,6 +1233,13 @@ abstract final class Spots {
     keywords: (l) => l.searchKwRemoteAutoConnect,
   );
 
+  static final remoteSessionBackup = SettingSpot(
+    'remote-session-backup',
+    page: SettingsPageId.remote,
+    title: (l) => l.backupTitle,
+    keywords: (l) => l.backupSearchKeywords,
+  );
+
   static final remoteCompactHistory = SettingSpot(
     'remote-compact-history',
     page: SettingsPageId.remote,
@@ -1300,6 +1321,8 @@ final _rows = <SettingSpot>[
   Spots.phoneA11yRestore,
   Spots.phoneConfirm,
   Spots.phoneAutoCollapse,
+  Spots.phoneEdgeGlow,
+  Spots.phoneSystemIsland,
   Spots.phoneReturn,
   Spots.phoneBackgroundGuide,
   Spots.pluginsMarket,
@@ -1358,6 +1381,7 @@ final _rows = <SettingSpot>[
   Spots.addDirectHost,
   Spots.remoteAutoConnect,
   Spots.remoteCompactHistory,
+  Spots.remoteSessionBackup,
   Spots.subagentDepth,
   Spots.parallelCalls,
   Spots.commandTimeout,

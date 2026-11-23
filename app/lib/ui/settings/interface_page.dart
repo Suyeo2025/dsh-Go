@@ -106,7 +106,7 @@ class InterfacePage extends ConsumerWidget {
           children: [
             SettingsTile(
               spot: Spots.openWeb,
-              // In 网页模式 the web app is the home underneath.
+              // The active host's DSH Web; in 网页模式 it is the home underneath.
               onTap: () => mode == UiMode.web
                   ? Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst)
                   // The active host's web app: the local engine's, or a remote host's own.

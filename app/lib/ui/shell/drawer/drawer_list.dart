@@ -327,8 +327,8 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
     final readOnly = widget.readOnly;
     final blocks = watchDrawerBlocks(ref, now: widget.now);
     if (blocks == null) return const SizedBox.shrink();
-    final selection = ref.watch(drawerSelectionProvider);
-    final selecting = !readOnly && selection != null;
+    // Each row watches its own selected state: toggling one leaves the list as it is.
+    final selecting = !readOnly && ref.watch(drawerSelectionProvider.select((s) => s != null));
     final filter = ref.watch(drawerFilterProvider);
     final current = ref.watch(currentSessionProvider);
     final pending = ref.watch(pendingInteractionsProvider);
@@ -350,6 +350,9 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       });
     }
     final selectionNotifier = ref.read(drawerSelectionProvider.notifier);
+    // A row's selection rebuild reuses the title this build already read.
+    final titles = <String, String>{};
+    String titleOf(SessionSummary s) => titles.putIfAbsent(s.sessionId, () => sessionTitle(s));
     final swipe = !selecting && !readOnly;
 
     // Always in the tree (off while selecting): the row keeps its state.
@@ -367,23 +370,25 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
       final id = s.sessionId;
       return swipeable(
         s,
-        SessionTile(
+        Consumer(
           key: ValueKey('session-$id'),
-          title: sessionTitle(s),
-          running: s.running,
-          current: id == current,
-          pending: readOnly ? null : pending[id],
-          unread: !readOnly && unread.contains(id),
-          pinned: inFolder && pinned.contains(id),
-          indent: inFolder ? SessionTile.folderIndent : 0,
-          selecting: selecting,
-          selected: selection?.contains(id) ?? false,
-          onTap: selecting ? () => selectionNotifier.toggle(id) : () => widget.onOpen(id),
-          onLongPress: readOnly
-              ? null
-              : selecting
-              ? () => selectionNotifier.toggle(id)
-              : () => widget.onLongPress(s),
+          builder: (context, ref, _) => SessionTile(
+            title: titleOf(s),
+            running: s.running,
+            current: id == current,
+            pending: readOnly ? null : pending[id],
+            unread: !readOnly && unread.contains(id),
+            pinned: inFolder && pinned.contains(id),
+            indent: inFolder ? SessionTile.folderIndent : 0,
+            selecting: selecting,
+            selected: ref.watch(drawerSelectionProvider.select((sel) => sel?.contains(id) ?? false)),
+            onTap: selecting ? () => selectionNotifier.toggle(id) : () => widget.onOpen(id),
+            onLongPress: readOnly
+                ? null
+                : selecting
+                ? () => selectionNotifier.toggle(id)
+                : () => widget.onLongPress(s),
+          ),
         ),
       );
     }
@@ -641,37 +646,39 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
                         ),
                       )
                     : null;
-                Widget row = SessionTile(
+                Widget row = Consumer(
                   key: ValueKey('session-$id'),
-                  title: sessionTitle(s),
-                  running: s.running,
-                  current: id == current,
-                  pending: readOnly ? null : pending[id],
-                  unread: !readOnly && unread.contains(id),
-                  pinned: inPinnedZone,
-                  indent: headed ? SessionTile.folderIndent + nest : 0,
-                  selecting: selecting,
-                  selected: selection?.contains(id) ?? false,
-                  trailing: folder == null && handle == null
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (folder != null) FolderMarkGlyph.of(folder, size: 12),
-                            if (folder != null && handle != null) const SizedBox(width: 6),
-                            ?handle,
-                          ],
-                        ),
-                  onMore: readOnly || selecting || widget.onMore == null ? null : () => widget.onMore!(s, ws),
-                  onTap: selecting ? () => selectionNotifier.toggle(id) : () => widget.onOpen(id),
-                  // 手动排序: a long press drags here; the actions are on ⋯.
-                  onLongPress: readOnly
-                      ? null
-                      : selecting
-                      ? () => selectionNotifier.toggle(id)
-                      : draggable
-                      ? null
-                      : () => widget.onLongPress(s),
+                  builder: (context, ref, _) => SessionTile(
+                    title: titleOf(s),
+                    running: s.running,
+                    current: id == current,
+                    pending: readOnly ? null : pending[id],
+                    unread: !readOnly && unread.contains(id),
+                    pinned: inPinnedZone,
+                    indent: headed ? SessionTile.folderIndent + nest : 0,
+                    selecting: selecting,
+                    selected: ref.watch(drawerSelectionProvider.select((sel) => sel?.contains(id) ?? false)),
+                    trailing: folder == null && handle == null
+                        ? null
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (folder != null) FolderMarkGlyph.of(folder, size: 12),
+                              if (folder != null && handle != null) const SizedBox(width: 6),
+                              ?handle,
+                            ],
+                          ),
+                    onMore: readOnly || selecting || widget.onMore == null ? null : () => widget.onMore!(s, ws),
+                    onTap: selecting ? () => selectionNotifier.toggle(id) : () => widget.onOpen(id),
+                    // 手动排序: a long press drags here; the actions are on ⋯.
+                    onLongPress: readOnly
+                        ? null
+                        : selecting
+                        ? () => selectionNotifier.toggle(id)
+                        : draggable
+                        ? null
+                        : () => widget.onLongPress(s),
+                  ),
                 );
                 if (inPinnedZone) row = _PinnedZone(last: lastPinned, child: row);
                 if (!lifted) {
@@ -714,26 +721,32 @@ class _DrawerConversationListState extends ConsumerState<DrawerConversationList>
                 (_) => KeyedSubtree(
                   child: swipeable(
                     s,
-                    SessionTile(
+                    Consumer(
                       key: ValueKey('session-${s.sessionId}'),
-                      title: sessionTitle(s),
-                      running: s.running,
-                      current: s.sessionId == current,
-                      pending: readOnly ? null : pending[s.sessionId],
-                      unread: !readOnly && unread.contains(s.sessionId),
-                      selecting: selecting,
-                      selected: selection?.contains(s.sessionId) ?? false,
-                      trailing: switch (folders.byId(folderOf[s.sessionId])) {
-                        final folder? => FolderMarkGlyph.of(folder, size: 12),
-                        null => null,
-                      },
-                      onMore: readOnly || selecting || widget.onMore == null ? null : () => widget.onMore!(s, null),
-                      onTap: selecting ? () => selectionNotifier.toggle(s.sessionId) : () => widget.onOpen(s.sessionId),
-                      onLongPress: readOnly
-                          ? null
-                          : selecting
-                          ? () => selectionNotifier.toggle(s.sessionId)
-                          : () => widget.onLongPress(s),
+                      builder: (context, ref, _) => SessionTile(
+                        title: titleOf(s),
+                        running: s.running,
+                        current: s.sessionId == current,
+                        pending: readOnly ? null : pending[s.sessionId],
+                        unread: !readOnly && unread.contains(s.sessionId),
+                        selecting: selecting,
+                        selected: ref.watch(
+                          drawerSelectionProvider.select((sel) => sel?.contains(s.sessionId) ?? false),
+                        ),
+                        trailing: switch (folders.byId(folderOf[s.sessionId])) {
+                          final folder? => FolderMarkGlyph.of(folder, size: 12),
+                          null => null,
+                        },
+                        onMore: readOnly || selecting || widget.onMore == null ? null : () => widget.onMore!(s, null),
+                        onTap: selecting
+                            ? () => selectionNotifier.toggle(s.sessionId)
+                            : () => widget.onOpen(s.sessionId),
+                        onLongPress: readOnly
+                            ? null
+                            : selecting
+                            ? () => selectionNotifier.toggle(s.sessionId)
+                            : () => widget.onLongPress(s),
+                      ),
                     ),
                   ),
                 ),

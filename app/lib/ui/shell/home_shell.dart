@@ -260,8 +260,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
 
   void _openDestination(DrawerDestination destination) {
     final page = switch (destination) {
-      // The active host's web app; null (a SnackBar says why) opens nothing.
-      DrawerDestination.web => dshWebPage(context, ref),
+      // The active host's DSH Web, as every other 网页版 entry opens it.
+      DrawerDestination.web => null,
       DrawerDestination.remote => const RemoteScreen(),
       DrawerDestination.plugins => const PluginsScreen(),
       DrawerDestination.engine => const EngineScreen(),
@@ -269,8 +269,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
       DrawerDestination.settingsSearch => const SettingsSearchPage(),
       DrawerDestination.features => const AllFeaturesPage(),
     };
-    if (page == null) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    if (page == null) {
+      openDshWeb(context, ref);
+    } else {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    }
     // Close once the new page covers us, so "back" lands on the chat.
     Future<void>.delayed(AppMotion.slow, () {
       if (!mounted) return;

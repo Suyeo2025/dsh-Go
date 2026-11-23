@@ -113,7 +113,7 @@ void main() {
       final target = IslandRecipeBook.parse(File('assets/islands/recipes.json').readAsStringSync())
           .targetFor(spec, labels: seatIslandLabels(items, null));
       expect(target, {
-        'web': {'settings': 'general'},
+        'web': {'settings': true},
         'then': {
           'settings': ['IM机器人', 'IM bots'],
         },
