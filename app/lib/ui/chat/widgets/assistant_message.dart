@@ -13,7 +13,6 @@ import '../../pets/pet_perch.dart';
 import '../../../speech/read_aloud.dart';
 import '../../speech/speech_ui.dart';
 import '../../common/expand_reveal.dart';
-import '../../common/fluid_bits.dart';
 import '../../common/typing_indicator.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
@@ -194,68 +193,57 @@ class _AssistantMessageState extends State<AssistantMessage> {
     }
 
     final actions = widget.showActions && !streaming && text.isNotEmpty;
-    // Long-press on the reply (outside its text, where a finger selects
-    // words) sinks it and opens its menu.
-    final reply = HoldLift(
-      behavior: HitTestBehavior.opaque,
-      onLongPress: streaming || text.isEmpty ? null : () => _menu(text),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (reasoning.isNotEmpty) ...[
-            ThinkingPill(
-              reasoning: reasoning,
-              active: streaming && text.isEmpty,
-              streaming: streaming,
-              growIn: _waited,
-            ),
-            if (text.isNotEmpty && !_textAfterThinking) const SizedBox(height: 8),
-          ],
-          // Always wrapped, streaming too: the Markdown subtree keeps its place
-          // when the turn ends.
-          if (text.isNotEmpty)
-            _wrapAssistantBody(
-              context,
-              MessageSelection(
-                text: text,
-                onQuote: widget.onQuote,
-                onMore: () => _menu(text),
-                live: streaming,
-                child: _textAfterThinking
-                    ? _FirstTextIn(child: _markdown(text, streaming))
-                    : _markdown(text, streaming),
-              ),
-            ),
-          if (item.interrupted) const _InterruptedMark(),
-          // 一轮结束时和输入条上的胶囊同一节奏展开:胶囊收回多少,这里长出
-          // 多少,回答不会先被顶上去再落回来。打开对话时已结束的轮直接展开。
-          ExpandReveal(
-            open: actions,
-            duration: AppMotion.standard,
-            curve: AppMotion.std,
-            child: actions
-                ? PetAvoid(
-                    child: Consumer(
-                      builder: (context, ref, _) => ReplyActionRow(
-                        // Copy / share carry a one-line summary of each visual
-                        // reply, never its raw JSON.
-                        text: () => dshUiPlainText(text),
-                        onBranch: widget.onBranch,
-                        branching: widget.branching,
-                        onShare: () => shareReply(context, widget.item),
-                        onReadAloud: () => readAloudReply(context, widget.item.key, dshUiPlainText(text)),
-                        reading: ref.watch(readAloudProvider.select((s) => s.phaseOf(widget.item.key))),
-                        onRegenerate: widget.onRegenerate,
-                        regenerating: widget.regenerating,
-                        onMore: () => _menu(text),
-                        trailing: widget.footnote,
-                      ),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
+    // A long-press on the text selects words; the selection toolbar's 更多 and the
+    // action row's ⋯ open the reply's menu (no second long-press to fight it).
+    final reply = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (reasoning.isNotEmpty) ...[
+          ThinkingPill(reasoning: reasoning, active: streaming && text.isEmpty, streaming: streaming, growIn: _waited),
+          if (text.isNotEmpty && !_textAfterThinking) const SizedBox(height: 8),
         ],
-      ),
+        // Always wrapped, streaming too: the Markdown subtree keeps its place
+        // when the turn ends.
+        if (text.isNotEmpty)
+          _wrapAssistantBody(
+            context,
+            MessageSelection(
+              text: text,
+              onQuote: widget.onQuote,
+              onMore: () => _menu(text),
+              live: streaming,
+              child: _textAfterThinking ? _FirstTextIn(child: _markdown(text, streaming)) : _markdown(text, streaming),
+            ),
+          ),
+        if (item.interrupted) const _InterruptedMark(),
+        // 一轮结束时和输入条上的胶囊同一节奏展开:胶囊收回多少,这里长出
+        // 多少,回答不会先被顶上去再落回来。打开对话时已结束的轮直接展开。
+        ExpandReveal(
+          open: actions,
+          duration: AppMotion.standard,
+          curve: AppMotion.std,
+          child: actions
+              ? PetAvoid(
+                  child: Consumer(
+                    builder: (context, ref, _) => ReplyActionRow(
+                      // Copy / share carry a one-line summary of each visual
+                      // reply, never its raw JSON.
+                      text: () => dshUiPlainText(text),
+                      onBranch: widget.onBranch,
+                      branching: widget.branching,
+                      onShare: () => shareReply(context, widget.item),
+                      onReadAloud: () => readAloudReply(context, widget.item.key, dshUiPlainText(text)),
+                      reading: ref.watch(readAloudProvider.select((s) => s.phaseOf(widget.item.key))),
+                      onRegenerate: widget.onRegenerate,
+                      regenerating: widget.regenerating,
+                      onMore: () => _menu(text),
+                      trailing: widget.footnote,
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
     );
     // 一条回复是读屏里的一个分组,里面的段落、标题照常逐个读。
     // A screen reader's long-press opens the menu (a finger's selects text).
