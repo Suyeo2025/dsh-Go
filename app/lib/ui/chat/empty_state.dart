@@ -242,7 +242,12 @@ class ChatEmptyState extends StatelessWidget {
     final greetingStyle = emptySpec.useReadingFontForGreeting
         ? themeStyle
               .readingTextStyle(baseGreeting)
-              .copyWith(fontSize: (compact ? 24 : 32) * themeStyle.typography.headingScale)
+              .copyWith(
+                fontSize: (compact ? 24 : 32) * themeStyle.typography.headingScale,
+                // A font chosen in 设置 › 字体 wins over the pack's reading font.
+                fontFamily: AppType.sansFamily == null ? null : baseGreeting.fontFamily,
+                fontFamilyFallback: AppType.sansFamily == null ? null : baseGreeting.fontFamilyFallback,
+              )
         : baseGreeting;
     final effectiveSlotGap = compact ? 10.0 : slotGap;
     final effectiveOptionsGap = compact ? 8.0 : optionsGap;
