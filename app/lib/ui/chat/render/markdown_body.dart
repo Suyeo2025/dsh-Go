@@ -173,9 +173,17 @@ class MarkdownBody extends StatefulWidget {
         height: height,
         color: headingColor ?? (secondary ? colors.onSurfaceVariant : colors.onSurface),
         leadingDistribution: TextLeadingDistribution.even,
+        // A heading does not inherit the body's font: start from the app's (设置 › 字体).
+        fontFamily: theme.textTheme.bodyLarge?.fontFamily,
+        fontFamilyFallback: theme.textTheme.bodyLarge?.fontFamilyFallback,
       );
-      // A heading does not inherit the body's font, so the pack's is set here.
-      return reply == null ? style : reply.headingTextStyle(reply.applyFontRole(style, reply.typography.uiFont));
+      // The pack's own font, when it sets one, goes on top.
+      if (reply == null) return style;
+      final packed = reply.headingTextStyle(reply.applyFontRole(style, reply.typography.uiFont));
+      // A font chosen in 设置 › 字体 wins over the pack's: keep the pack's size and weight only.
+      return AppType.sansFamily == null
+          ? packed
+          : packed.copyWith(fontFamily: style.fontFamily, fontFamilyFallback: style.fontFamilyFallback);
     }
 
     return GptMarkdownThemeData(
@@ -821,6 +829,11 @@ class _MarkdownBodyState extends State<MarkdownBody> {
     return _MarkdownBlocks(style: body, children: children);
   }
 
+  /// A font chosen in 设置 › 字体 wins over the theme pack's reply font; the pack keeps size and spacing.
+  static TextStyle _chosenFont(TextStyle reading, TextStyle base) => AppType.sansFamily == null
+      ? reading
+      : reading.copyWith(fontFamily: base.fontFamily, fontFamilyFallback: base.fontFamilyFallback);
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -831,7 +844,7 @@ class _MarkdownBodyState extends State<MarkdownBody> {
         ? AppType.chatBody(context, scale: 0.9, color: theme.colorScheme.onSurfaceVariant)
         : AppType.chatBody(context, color: themeStyle.onAssistantBubble ?? theme.colorScheme.onSurface);
     final body = (widget.replyTypography && themeStyle.components.useReadingFontForReply)
-        ? themeStyle.readingTextStyle(baseBody)
+        ? _chosenFont(themeStyle.readingTextStyle(baseBody), baseBody)
         : baseBody;
     final source = _source;
     final extra = MarkdownPatterns.maybeOf(context);
