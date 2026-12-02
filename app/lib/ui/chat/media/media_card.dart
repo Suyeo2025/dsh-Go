@@ -24,6 +24,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../media/gallery.dart';
 import '../../../media/video.dart';
@@ -426,7 +427,7 @@ class _MediaCellState extends ConsumerState<MediaCell> {
 
   Future<void> _menu(BuildContext context, ImageProvider provider) async {
     final l10n = context.l10n;
-    HapticFeedback.mediumImpact();
+    Feel.press();
     final item = _item;
     final prompt = widget.meta.promptToCopy;
     final picked = await showAppSheetMenu(
@@ -762,7 +763,7 @@ class _MediaActionRowState extends ConsumerState<MediaActionRow> {
       onPressed: onPressed == null || busy
           ? null
           : () {
-              HapticFeedback.lightImpact();
+              Feel.tap();
               onPressed();
             },
       style: style,
@@ -899,7 +900,7 @@ Future<void> saveMediaItems(BuildContext context, WidgetRef ref, String sessionI
     }
   }
   if (saved > 0) {
-    HapticFeedback.lightImpact();
+    Feel.tap();
     messenger?.showBriefNotice(videos.isEmpty ? l10n.mediaSavedCount(saved) : l10n.mediaSavedFilesCount(saved));
   }
   if (failure != null) {

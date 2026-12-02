@@ -28,10 +28,12 @@ import 'code_block.dart';
 import 'markdown_blocks.dart';
 import 'markdown_image.dart';
 import 'markdown_math.dart';
+import 'markdown_prepare.dart';
 import 'markdown_split.dart';
 import 'math_syntax.dart';
 import 'stream_repair.dart';
 import 'table_syntax.dart';
+import 'windows_markdown_paths.dart';
 
 /// 流式光标的占位符(私用区码位)。拼在正文末尾,由 [InlinePattern] 换成
 /// 光标 —— 这样光标跟着最后一段文字走,而不是孤零零掉到正文下面。
@@ -259,7 +261,7 @@ class MarkdownBody extends StatefulWidget {
           headerBackground: tableFills.header,
           rowStripeColor: tableFills.stripe,
           cellPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          columnWidth: const MinColumnWidth(IntrinsicColumnWidth(), FixedColumnWidth(_maxColumnWidth)),
+          columnWidth: const _CappedIntrinsicColumnWidth(_maxColumnWidth),
           overflow: TableOverflow.scroll,
         ),
       ),
@@ -319,15 +321,18 @@ class MarkdownBody extends StatefulWidget {
   }
 
   static void _preview(BuildContext context, String sessionId, String path) {
-    Navigator.of(context).push(
-      ArtifactPreviewPage.route(
-        sessionId: sessionId,
-        artifact: Artifact(
-          path: path,
-          origin: ArtifactOrigin.linked,
-          turn: MarkdownImageScope.maybeOf(context)?.turn ?? 0,
-          snapshotImage:
-              MarkdownImageScope.maybeOf(context)?.turn != null && artifactKindOf(path) == ArtifactKind.image,
+    unawaited(
+      openPreview(
+        context,
+        ArtifactPreviewPage(
+          sessionId: sessionId,
+          artifact: Artifact(
+            path: path,
+            origin: ArtifactOrigin.linked,
+            turn: MarkdownImageScope.maybeOf(context)?.turn ?? 0,
+            snapshotImage:
+                MarkdownImageScope.maybeOf(context)?.turn != null && artifactKindOf(path) == ArtifactKind.image,
+          ),
         ),
       ),
     );
@@ -594,8 +599,10 @@ class MarkdownBody extends StatefulWidget {
   /// placed. With [repairBareViews] a bare `dsh-ui` JSON block gets its fence
   /// back first (see [fenceBareDshUiViews]).
   @visibleForTesting
-  static String prepareSource(String text, {bool streaming = false, bool repairBareViews = false}) =>
-      _prepareSource(text, streaming: streaming, repairBareViews: repairBareViews);
+  static String prepareSource(String text, {bool streaming = false, bool repairBareViews = false}) {
+    final source = _prepareMarkdown(text, repairBareViews: repairBareViews, streaming: streaming);
+    return streaming ? repairStreamingMarkdown(source, cursor: _cursorSentinel) : source;
+  }
 
   /// Characters a second when the model is slower than this; the reveal goes faster
   /// by itself when it would fall behind. Near a comfortable reading pace, so the text
@@ -605,45 +612,14 @@ class MarkdownBody extends StatefulWidget {
   /// How long the newest words take to fade in.
   static const _revealFade = 0.24;
 
-  /// [text] for the reveal. Only ever appended to while streaming, as the reveal needs
-  /// (a rewrite far from the end would retype the message): a table's header is bolded
-  /// as its delimiter row arrives, right at the end and for good, so its columns don't
-  /// change when the reply finishes. Formulas are left to the library's own hold.
-  static String _prepareRevealed(String text, {required bool repairBareViews}) {
+  /// Shared preparation before tail repair. The reveal uses [streaming] false:
+  /// formulas are left to the library's own hold, while table headers become
+  /// bold as their delimiter arrives, so columns do not change on completion.
+  static String _prepareMarkdown(String text, {required bool repairBareViews, bool streaming = false}) {
     final repaired = repairBareViews ? fenceBareDshUiViews(text) : text;
-    return prepareTables(normalizeMath(repaired));
+    String prepareSyntax(String source) => prepareTables(normalizeMath(source, streaming: streaming));
+    return prepareSyntax(normalizeWindowsMarkdownPaths(repaired, prepare: prepareSyntax, html: _markdownHtml));
   }
-
-  static String _prepareSource(
-    String text, {
-    bool streaming = false,
-    bool repairBareViews = false,
-    StreamingMarkdownRepair? repair,
-  }) {
-    final repaired = repairBareViews ? fenceBareDshUiViews(text) : text;
-    final source = prepareTables(normalizeMath(repaired, streaming: streaming));
-    if (!streaming) return source;
-    return _withCursor(repair?.repair(source) ?? repairStreamingMarkdown(source));
-  }
-
-  /// [text] with the cursor sentinel where the reader's eye is: at the end
-  /// of the last line, except that a closing fence or a display formula's
-  /// `\]` must stay alone on its line, and a table row takes it inside its
-  /// last cell rather than as a new cell after the pipe.
-  static String _withCursor(String text) {
-    final last = text.substring(text.lastIndexOf('\n') + 1).trim();
-    if (_fenceLine.hasMatch(last) || last.endsWith(r'\]')) {
-      return '$text\n$_cursorSentinel';
-    }
-    if (last.length > 1 && last.startsWith('|') && last.endsWith('|')) {
-      final pipe = text.lastIndexOf('|');
-      return '${text.substring(0, pipe).trimRight()} $_cursorSentinel '
-          '${text.substring(pipe)}';
-    }
-    return '$text$_cursorSentinel';
-  }
-
-  static final _fenceLine = RegExp(r'^(?:>\s*)*(?:`{3,}|~{3,})\s*$');
 
   static InlineSpan _inlineCodeBuilder(BuildContext context, String code, TextStyle style, InlineCodeStyle codeStyle) {
     final text = code.replaceAll(_cursorSentinel, '');
@@ -694,6 +670,7 @@ class MarkdownBody extends StatefulWidget {
 
 class _MarkdownBodyState extends State<MarkdownBody> {
   StreamingMarkdownRepair? _repair;
+  StreamingMarkdownPreparation? _preparation;
 
   // Preparation depends only on text and streaming, not theme, text scale or
   // selection. Keep one result for this mounted body; unrelated stream rows
@@ -701,16 +678,16 @@ class _MarkdownBodyState extends State<MarkdownBody> {
   late String _source = _prepare();
 
   String _prepare() {
-    if (widget.reveal) {
-      return MarkdownBody._prepareRevealed(widget.text, repairBareViews: widget.repairBareViews);
+    final streaming = widget.streaming && !widget.reveal;
+    final repairBareViews = widget.repairBareViews;
+    String prepare(String text) =>
+        MarkdownBody._prepareMarkdown(text, repairBareViews: repairBareViews, streaming: streaming);
+    if (widget.streaming && widget.text.length >= MarkdownBody.blockLength) {
+      _preparation ??= StreamingMarkdownPreparation(prepare);
     }
-    _repair = widget.streaming ? (_repair ?? StreamingMarkdownRepair()) : null;
-    return MarkdownBody._prepareSource(
-      widget.text,
-      streaming: widget.streaming,
-      repairBareViews: widget.repairBareViews,
-      repair: _repair,
-    );
+    final source = _preparation?.prepare(widget.text) ?? prepare(widget.text);
+    _repair = streaming ? (_repair ?? StreamingMarkdownRepair()) : null;
+    return _repair == null ? source : _repair!.repair(source, cursor: _cursorSentinel);
   }
 
   /// 这棵树里有没有 ProviderScope。只在依赖变化时向上找一次 —— 正文随流式
@@ -750,10 +727,12 @@ class _MarkdownBodyState extends State<MarkdownBody> {
   @override
   void didUpdateWidget(MarkdownBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text ||
+    final modeChanged =
         oldWidget.streaming != widget.streaming ||
         oldWidget.reveal != widget.reveal ||
-        oldWidget.repairBareViews != widget.repairBareViews) {
+        oldWidget.repairBareViews != widget.repairBareViews;
+    if (modeChanged) _preparation = null;
+    if (oldWidget.text != widget.text || modeChanged) {
       _source = _prepare();
     }
     _blocked = _blocked || _wantsBlocks();
@@ -821,6 +800,9 @@ class _MarkdownBodyState extends State<MarkdownBody> {
         } else {
           _built.add(built);
         }
+      } else if (!identical(built.text, text)) {
+        // Keep the widget, and recognize the splitter's current string next time.
+        _built[i] = (text: text, live: live, widget: built.widget);
       }
       children.add(built.widget);
     }
@@ -902,7 +884,7 @@ class _MarkdownBodyState extends State<MarkdownBody> {
       markdown = MarkdownReplyScope(reply: false, child: markdown);
     }
     if (widget.reveal) markdown = _RevealStreaming(streaming: widget.streaming, blocks: _blocks, child: markdown);
-    if (widget.selectable) markdown = SelectionArea(child: markdown);
+    if (widget.selectable) markdown = SelectionArea(selectionControls: glassSelectionControls, child: markdown);
     return MarkdownImageFont(
       size: body.fontSize!,
       child: MarkdownGalleryScope(child: markdown),
@@ -923,6 +905,31 @@ class InlineCodeLinkScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(InlineCodeLinkScope oldWidget) => enabled != oldWidget.enabled;
+}
+
+/// Content-sized like an intrinsic column, bounded by the chat's width limit.
+class _CappedIntrinsicColumnWidth extends TableColumnWidth {
+  const _CappedIntrinsicColumnWidth(this.limit);
+
+  final double limit;
+
+  double _widest(Iterable<RenderBox> cells, double Function(RenderBox) measure) {
+    var widest = 0.0;
+    for (final cell in cells) {
+      final width = measure(cell);
+      if (width >= limit) return limit;
+      if (width > widest) widest = width;
+    }
+    return widest;
+  }
+
+  @override
+  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
+      _widest(cells, (cell) => cell.getMinIntrinsicWidth(double.infinity));
+
+  @override
+  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
+      _widest(cells, (cell) => cell.getMaxIntrinsicWidth(double.infinity));
 }
 
 /// A reply heading in the pack's heading style. A widget of its own, so it

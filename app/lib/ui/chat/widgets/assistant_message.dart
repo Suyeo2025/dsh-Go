@@ -89,6 +89,7 @@ class AssistantMessage extends StatefulWidget {
 }
 
 class _AssistantMessageState extends State<AssistantMessage> {
+  ThinkingPill? _thinking;
   Widget? _body;
   String? _bodyText;
   bool? _bodyStreaming;
@@ -125,12 +126,26 @@ class _AssistantMessageState extends State<AssistantMessage> {
     final old = oldWidget.item;
     final item = widget.item;
     _waited = _waited || _waiting(item);
-    if (old.streaming &&
+    if (!_textAfterThinking &&
+        old.streaming &&
         old.text.trimRight().isEmpty &&
         old.reasoning.trim().isNotEmpty &&
         item.text.trimRight().isNotEmpty) {
       _textAfterThinking = true;
     }
+  }
+
+  /// 正文还在长、思考没变时复用同一个思考栏实例,Flutter 不会再往下走。
+  ThinkingPill _thinkingPill(String reasoning, bool active, bool streaming) {
+    final pill = _thinking;
+    if (pill != null &&
+        pill.reasoning == reasoning &&
+        pill.active == active &&
+        pill.streaming == streaming &&
+        pill.growIn == _waited) {
+      return pill;
+    }
+    return _thinking = ThinkingPill(reasoning: reasoning, active: active, streaming: streaming, growIn: _waited);
   }
 
   /// 同一段文字只建一次 Markdown 子树:列表每 32ms 重建一次时,
@@ -199,7 +214,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (reasoning.isNotEmpty) ...[
-          ThinkingPill(reasoning: reasoning, active: streaming && text.isEmpty, streaming: streaming, growIn: _waited),
+          _thinkingPill(reasoning, streaming && text.isEmpty, streaming),
           if (text.isNotEmpty && !_textAfterThinking) const SizedBox(height: 8),
         ],
         // Always wrapped, streaming too: the Markdown subtree keeps its place
@@ -262,7 +277,12 @@ class _AssistantMessageState extends State<AssistantMessage> {
     if (themeStyle.pack == null) return child;
     final scheme = Theme.of(context).colorScheme;
     final rule = themeStyle.rule ?? scheme.primary.withValues(alpha: 0.65);
-    final Widget body = switch (themeStyle.components.assistantStyle) {
+    // No side rule: a pack's 竖线 / 引用 reply is drawn as its card (the user finds the bar too much).
+    final style = switch (themeStyle.components.assistantStyle) {
+      ThemeAssistantStyle.leftRule || ThemeAssistantStyle.quote => ThemeAssistantStyle.card,
+      final other => other,
+    };
+    final Widget body = switch (style) {
       ThemeAssistantStyle.plain => child,
       // Full width: a short reply's card is as wide as a long one's.
       ThemeAssistantStyle.card => SizedBox(
@@ -306,6 +326,30 @@ class _AssistantMessageState extends State<AssistantMessage> {
               ),
             Padding(padding: const EdgeInsets.fromLTRB(15, 10, 12, 10), child: child),
           ],
+        ),
+      ),
+      ThemeAssistantStyle.glass => SizedBox(
+        width: double.infinity,
+        child: Builder(
+          builder: (context) {
+            final card = DshSurfaces.of(context).card;
+            final customFill = themeStyle.assistantBubble;
+            final fallbackFill = customFill == null
+                ? card.fallbackFill
+                : Color.alphaBlend(customFill, card.fallbackFill);
+            return GlassSurface(
+              tier: GlassTier.card,
+              borderRadius: BorderRadius.all(Radius.circular(themeStyle.cardRadius)),
+              style: card.copyWith(
+                fill: customFill ?? card.fill,
+                fallbackFill: fallbackFill,
+                hairline: themeStyle.assistantBorder ?? card.hairline,
+                hairlineWidth: themeStyle.borderWidth,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: child,
+            );
+          },
         ),
       ),
     };

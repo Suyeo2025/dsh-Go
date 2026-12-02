@@ -141,6 +141,7 @@ class FakeChatController extends ChatController {
     List<DraftAttachment> attachments = const [],
     SendMode mode = SendMode.now,
     bool verbatim = false,
+    String? originalRequestId,
     Future<bool> Function(String requestId)? beforeDeliver,
     bool Function()? deliveryAllowed,
   }) async {
@@ -388,7 +389,7 @@ class ChatHarness {
     this.settings = const AppSettings(loaded: true, apiKey: testKey),
     this.catalog,
     this.runtime,
-    this.jobs = const [],
+    this.jobs,
     this.extra = const [],
     this.newChatCatalogs = false,
     FakePicker? picker,
@@ -406,8 +407,9 @@ class ChatHarness {
   final LocalRuntimeController Function()? runtime;
 
   /// What `job/list` says for every conversation: the header's jobs capsule
-  /// and status line read it.
-  final List<JobInfo> jobs;
+  /// and status line read it. Null leaves [jobsProvider] alone, so a test can
+  /// override it through [extra].
+  final List<JobInfo>? jobs;
 
   /// Overrides of providers the harness leaves alone (the active host, updates).
   final List<Override> extra;
@@ -459,7 +461,7 @@ class ChatHarness {
     currentSessionProvider.overrideWith(() => FixedSession(session)),
     // The header's jobs capsule and status line stream `job/list`; no host
     // answers here, so [jobs] is the whole roster.
-    jobsProvider.overrideWith((ref, id) => Stream.value(jobs)),
+    if (jobs case final jobs?) jobsProvider.overrideWith((ref, id) => Stream.value(jobs)),
     chatProvider.overrideWith2(
       (id) => controllers[id] = FakeChatController(id, states[id] ?? const ChatState(loading: false)),
     ),

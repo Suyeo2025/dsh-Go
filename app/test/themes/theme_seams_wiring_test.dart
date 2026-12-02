@@ -13,6 +13,7 @@ import 'package:dsh_app/ui/chat/render/markdown_blocks.dart';
 import 'package:dsh_app/ui/chat/render/markdown_body.dart';
 import 'package:dsh_app/ui/chat/widgets/assistant_message.dart';
 import 'package:dsh_app/ui/chat/widgets/attachments.dart';
+import 'package:dsh_app/ui/chat/widgets/quote_chip.dart';
 import 'package:dsh_app/ui/chat/widgets/user_bubble.dart';
 import 'package:dsh_app/ui/chat/widgets/whale_tail.dart';
 import 'package:dsh_app/ui/common/status_dot.dart';
@@ -238,18 +239,26 @@ void main() {
     expect(find.descendant(of: find.byType(UserBubble), matching: find.byType(Row)), findsNothing);
   });
 
-  testWidgets('assistant quote: full-width tinted card, rule token, label', (tester) async {
+  // This fork draws a pack's quote reply as its card: no side rule.
+  testWidgets('assistant quote: drawn as the full-width card, no side rule, label', (tester) async {
     await _pump(tester, _pack, AssistantMessage(item: assistant(2, '好。')));
     expect(find.text('向导'), findsOneWidget);
-    final theme = Theme.of(tester.element(find.byType(AssistantMessage)));
-    final quote = _decorationOf<BoxDecoration>(tester, find.byType(AssistantMessage));
-    expect(quote.color, theme.colorScheme.primary.withValues(alpha: 0.06));
-    expect((quote.border! as Border).left.color, const Color(_red));
-    final card = tester.getSize(find.descendant(of: find.byType(AssistantMessage), matching: find.byType(Stack)).first);
-    expect(card.width, tester.getSize(find.byType(AssistantMessage)).width);
-    // The optional outline takes the assistantBorder token.
-    final outline = _decorationOf<ShapeDecoration>(tester, find.byType(AssistantMessage));
-    expect((outline.shape as BeveledRectangleBorder).side.color, const Color(_green));
+    final card = tester.widget<DecoratedBox>(
+      find.descendant(of: find.byType(AssistantMessage), matching: find.byType(DecoratedBox)).first,
+    );
+    expect(card.decoration, isA<ShapeDecoration>());
+    final ruled = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: find.byType(AssistantMessage), matching: find.byType(DecoratedBox)),
+        )
+        .map((b) => b.decoration)
+        .whereType<BoxDecoration>()
+        .where((d) => d.border is Border && (d.border! as Border).left.width > 0);
+    expect(ruled, isEmpty);
+    final size = tester.getSize(
+      find.descendant(of: find.byType(AssistantMessage), matching: find.byType(DecoratedBox)).first,
+    );
+    expect(size.width, tester.getSize(find.byType(AssistantMessage)).width);
   });
 
   testWidgets('assistant card: a short reply is as wide as the column', (tester) async {
@@ -471,6 +480,39 @@ void main() {
     )) {
       expect(icon.color, theme.colorScheme.primary);
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('gradient bubble, custom max width, glass reply card and fade divider wire through cleanly', (
+    tester,
+  ) async {
+    const modern = ThemePack(
+      id: 'modern-test',
+      name: 'Modern',
+      palette: ThemePaletteSpec(light: ThemeColorOverrides(assistantBubble: 0xFF111111, onAssistantBubble: 0xFFFFFFFF)),
+      surfaces: ThemeSurfaceSpec(
+        preset: ThemeSurfacePreset.elevated,
+        backdropGradient: ThemeBackdropGradient.diagonal,
+        pattern: ThemeBackdropPattern.cross,
+      ),
+      shapes: ThemeShapeSpec(bubbleMaxWidth: 0.7),
+      components: ThemeComponentSpec(
+        userBubbleStyle: ThemeUserBubbleStyle.gradient,
+        assistantStyle: ThemeAssistantStyle.glass,
+        turnDivider: ThemeTurnDivider.fade,
+      ),
+    );
+    await _pump(tester, modern, const UserBubble(text: '> 引用前文\n\n渐变气泡测试'));
+    final bubbleDeco = _decorationOf<ShapeDecoration>(tester, find.byType(UserBubble));
+    expect(bubbleDeco.gradient, isA<LinearGradient>());
+    final quote = tester.widget<BubbleQuote>(find.byType(BubbleQuote));
+    expect(quote.color, isNotNull);
+
+    await _pump(tester, modern, AssistantMessage(item: assistant(2, '毛玻璃回复测试')));
+    final glass = tester.widget<GlassSurface>(
+      find.descendant(of: find.byType(AssistantMessage), matching: find.byType(GlassSurface)),
+    );
+    expect(glass.style?.fallbackFill, const Color(0xFF111111));
     expect(tester.takeException(), isNull);
   });
 }

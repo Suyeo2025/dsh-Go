@@ -1452,6 +1452,8 @@
     document.addEventListener('pointermove', function () {
       if (Date.now() - st.touchedAt <= LAYER_WINDOW) reportHits();
     }, true);
+    // A document keeps its form; only an overlay reports touch areas (the
+    // mode is read each tick: a config update can change it).
     setInterval(function () { if (st.cfg && st.cfg.mode === 'overlay') reportHits(); }, 250);
     // A plugin that selects another conversation (this page's sessions
     // service writes the stored selection, right after a touch or key in

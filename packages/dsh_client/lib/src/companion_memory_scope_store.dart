@@ -50,13 +50,13 @@ extension CompanionMemoryScopeStore on CompanionMemoryStore {
     final domain = _memoryDomainCards(characterId, includeEvidence: false);
     _loadRetrievalEvidence(domain);
     final explicit = {...explicitTopicIds, if (input != null) ...explicitMemoryTopics(input, domain)};
-    return [
+    final candidates = [
       for (final card in domain)
-        if (card['layer'] == 'card' &&
-            isMemoryContextEligible(card, nowMs: at, explicitTopicIds: explicit) &&
-            _memoryReferencesCurrent(card['id'] as String))
-          card,
+        if (card['layer'] == 'card' && isMemoryContextEligible(card, nowMs: at, explicitTopicIds: explicit)) card,
     ];
+    if (candidates.isEmpty) return candidates;
+    final stale = _staleReferenceRoots([for (final card in candidates) card['id'] as String]);
+    return candidates..removeWhere((card) => stale.contains(card['id']));
   }
 
   void _loadRetrievalEvidence(Iterable<MemoryRow> cards) {
@@ -79,14 +79,12 @@ extension CompanionMemoryScopeStore on CompanionMemoryStore {
   }
 
   /// A presentation query is deliberately separate from the model's grant
-  /// path: hidden stories can still be recalled and forgotten in their domain.
+  /// path. The current character's shared moments remain editable here.
   List<MemoryRow> memoryPageCards({required String? characterId}) {
     _checkMemoryCharacter(characterId);
     return [
       for (final card in _memoryDomainCards(characterId))
-        if (card['collection'] != 'our_story' &&
-            card['status'] != 'withdrawn' &&
-            _memoryReferencesCurrent(card['id'] as String))
+        if (card['status'] != 'withdrawn' && _memoryReferencesCurrent(card['id'] as String))
           card,
     ];
   }
@@ -99,9 +97,10 @@ extension CompanionMemoryScopeStore on CompanionMemoryStore {
     required String? characterId,
     required String fromDay,
     required String beforeDay,
+    String? explicitUserInput,
   }) {
     _checkMemoryCharacter(characterId);
-    return [
+    final fixed = [
       for (final card in _memoryDomainCards(
         characterId,
         where:
@@ -110,6 +109,20 @@ extension CompanionMemoryScopeStore on CompanionMemoryStore {
         args: [characterId, fromDay, beforeDay],
       ))
         if (_memoryReferencesCurrent(card['id'] as String)) card,
+    ];
+    var explicit = const <String>{};
+    if (explicitUserInput != null && fixed.any((card) => card['topic_mode'] == 'never')) {
+      // Only an invitation needs the whole domain to resolve ambiguity. Matching
+      // reads text, keywords and aliases, so the domain need not load evidence.
+      Iterable<MemoryRow> domain() sync* {
+        yield* _memoryDomainCards(characterId, includeEvidence: false);
+      }
+      explicit = explicitMemoryTopics(explicitUserInput, domain());
+    }
+    final at = _checkedNow();
+    return [
+      for (final card in fixed)
+        if (isMemoryContextEligible(card, nowMs: at, explicitTopicIds: explicit)) card,
     ];
   }
 
@@ -133,6 +146,114 @@ extension CompanionMemoryScopeStore on CompanionMemoryStore {
             'reason': 'reference_changed',
           },
     ];
+  }
+
+  /// A recent episode or completed-day diary is an optional topic, never an
+  /// ask_later invitation. Like the fixed diary layer, use the last two
+  /// completed local dates. Nothing is queued or consumed by this read.
+  MemoryRow? nextMemoryInitiative({
+    required int nowMs,
+    required int offsetMinutes,
+    required String? characterId,
+    Set<String> excludedKeys = const {},
+  }) {
+    _checkMemoryCharacter(characterId);
+    final local = DateTime.fromMillisecondsSinceEpoch(nowMs + offsetMinutes * 60000, isUtc: true);
+    final today = DateTime.utc(local.year, local.month, local.day);
+    final first = today.subtract(const Duration(days: 2));
+    final cards =
+        _memoryDomainCards(
+          characterId,
+          where:
+              "AND c.status='current' AND t.mode='normal' AND "
+              "((c.collection='our_story' AND c.source_at_ms>=? AND c.source_at_ms<?) OR "
+              "(c.collection='diary' AND c.local_day>=? AND c.local_day<?))",
+          args: [
+            first.millisecondsSinceEpoch - offsetMinutes * 60000,
+            today.millisecondsSinceEpoch - offsetMinutes * 60000,
+            first.toIso8601String().substring(0, 10),
+            today.toIso8601String().substring(0, 10),
+          ],
+          includeEvidence: false,
+        )..sort((a, b) {
+          final time = (b['source_at_ms']! as int).compareTo(a['source_at_ms']! as int);
+          return time != 0 ? time : (a['id']! as String).compareTo(b['id']! as String);
+        });
+    for (final card in cards) {
+      if (!_memoryInitiativeEligible(card, nowMs)) continue;
+      final key = _memoryInitiativeKey(card, characterId);
+      if (excludedKeys.contains(key) || _memoryInitiativeSpent(key)) continue;
+      final sourceDay = card['collection'] == 'diary'
+          ? DateTime.parse('${card['local_day']}T00:00:00Z')
+          : DateTime.fromMillisecondsSinceEpoch((card['source_at_ms']! as int) + offsetMinutes * 60000, isUtc: true);
+      final day = DateTime.utc(sourceDay.year, sourceDay.month, sourceDay.day).millisecondsSinceEpoch;
+      return {
+        'key': key,
+        'card_id': card['id'],
+        'card_rev': card['row_rev'],
+        'character_id': characterId,
+        'control_revision': archive['control_revision'],
+        'opens_at_ms': day + 86400000 - offsetMinutes * 60000,
+        'expires_at_ms': day + 3 * 86400000 - offsetMinutes * 60000,
+      };
+    }
+    return null;
+  }
+
+  /// Read current wording for a captured topic. A shown receipt does not
+  /// invalidate its existing eight-second display; only selection/reservation
+  /// checks consumption. Correction, forgetting and role changes do fence it.
+  MemoryRow? memoryInitiativeCard(MemoryRow captured, {required int nowMs, required String? characterId}) {
+    _checkMemoryCharacter(characterId);
+    if (captured['character_id'] != characterId ||
+        captured['control_revision'] != archive['control_revision'] ||
+        nowMs < (captured['opens_at_ms']! as int) ||
+        nowMs >= (captured['expires_at_ms']! as int)) {
+      return null;
+    }
+    final cards = _memoryDomainCards(
+      characterId,
+      where: "AND c.id=? AND c.row_rev=? AND c.collection IN ('our_story','diary')",
+      args: [captured['card_id'], captured['card_rev']],
+      includeEvidence: false,
+    );
+    if (cards.isEmpty) return null;
+    final card = cards.single;
+    return _memoryInitiativeEligible(card, nowMs) && _memoryInitiativeKey(card, characterId) == captured['key']
+        ? card
+        : null;
+  }
+
+  bool isMemoryInitiativeCurrent(MemoryRow captured, {required int nowMs, required String? characterId}) =>
+      memoryInitiativeCard(captured, nowMs: nowMs, characterId: characterId) != null;
+
+  bool _memoryInitiativeEligible(MemoryRow card, int at) =>
+      card['status'] == 'current' &&
+      card['topic_mode'] == 'normal' &&
+      isMemoryContextEligible(card, nowMs: at) &&
+      _memoryReferencesCurrent(card['id']! as String);
+
+  // The existing spend ID carries a fixed-length, non-text topic identity.
+  // Diary organization may revise the same day repeatedly: one shown day per
+  // recipient stays spent. Stories may supply a new topic after a revision.
+  String _memoryInitiativeKey(MemoryRow card, String? characterId) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            characterId,
+            card['collection'],
+            if (card['collection'] == 'diary') card['local_day'] else ...[card['id'], card['row_rev']],
+          ]),
+        ),
+      )
+      .toString();
+
+  bool _memoryInitiativeSpent(String key) {
+    final prefix = 'memory:$key:';
+    return _db.select(
+      "SELECT 1 FROM memory_initiative_spends WHERE kind='signal' AND state!='released' AND substr(id,1,?)=? LIMIT 1",
+      [prefix.length, prefix],
+    ).isNotEmpty;
   }
 
   /// A failed candidate is skipped only for the caller's current opportunity;
@@ -211,30 +332,32 @@ extension CompanionMemoryScopeStore on CompanionMemoryStore {
     };
   }
 
-  bool _memoryReferencesCurrent(String cardId) {
-    final rows = _db.select('SELECT character_id FROM memory_cards WHERE id=?', [cardId]);
-    if (rows.isEmpty) return false;
-    final characterId = rows.single['character_id'];
-    // UNION, rather than UNION ALL, keeps traversal finite even if an old
-    // stored graph contains a cycle. A missing or changed ancestor is stale.
-    return _db
-        .select(
-          '''
-      WITH RECURSIVE ancestors(id,expected_rev) AS (
-        SELECT parent_card_id,parent_row_rev FROM memory_card_references WHERE card_id=?
+  bool _memoryReferencesCurrent(String cardId) => _staleReferenceRoots([cardId]).isEmpty;
+
+  /// The [cardIds] that are missing, or that reach an ancestor which is
+  /// missing, at another revision than referenced, or private to a different
+  /// character than the root. Only current nodes are expanded; UNION keeps
+  /// traversal finite even if an old stored graph contains a cycle.
+  Set<Object?> _staleReferenceRoots(List<String> cardIds) => {
+    for (final row in _db.select(
+      '''
+      WITH RECURSIVE ancestors(root,id,root_character,current) AS (
+        SELECT j.value,j.value,c.character_id,c.id IS NOT NULL
+          FROM json_each(?) j LEFT JOIN memory_cards c ON c.id=j.value
         UNION
-        SELECT r.parent_card_id,r.parent_row_rev
-          FROM memory_card_references r JOIN ancestors a ON r.card_id=a.id
+        SELECT a.root,r.parent_card_id,a.root_character,
+               p.id IS NOT NULL AND p.row_rev=r.parent_row_rev
+                 AND (p.character_id IS NULL OR p.character_id IS a.root_character)
+          FROM ancestors a JOIN memory_card_references r ON r.card_id=a.id
+          LEFT JOIN memory_cards p ON p.id=r.parent_card_id
+          WHERE a.current
       )
-      SELECT 1 FROM ancestors a LEFT JOIN memory_cards p ON p.id=a.id
-      WHERE p.id IS NULL OR p.row_rev!=a.expected_rev
-        OR (p.character_id IS NOT NULL AND (? IS NULL OR p.character_id!=?))
-      LIMIT 1
+      SELECT DISTINCT root FROM ancestors WHERE NOT current
     ''',
-          [cardId, characterId, characterId],
-        )
-        .isEmpty;
-  }
+      [jsonEncode(cardIds)],
+    ))
+      row['root'],
+  };
 }
 
 const _memoryScopeSchema16 = '''

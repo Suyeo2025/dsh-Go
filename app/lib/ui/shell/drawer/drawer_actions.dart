@@ -11,6 +11,7 @@ import 'package:dsh_client/dsh_client.dart' show SessionSummary;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/platform_caps.dart';
 import '../../../state/drawer_view_state.dart';
@@ -208,6 +209,7 @@ Future<void> folderActionsFlow(
       case FolderAction.edit:
         await editFolderFlow(context, ref, folder);
       case FolderAction.delete:
+        Feel.thud();
         final view = ref.read(drawerViewProvider.notifier);
         final removed = await view.deleteFolder(folder.id, isCurrent: owned);
 

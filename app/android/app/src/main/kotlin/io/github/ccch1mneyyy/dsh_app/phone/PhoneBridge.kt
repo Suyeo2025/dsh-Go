@@ -16,6 +16,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,6 +43,9 @@ class PhoneBridge(
     private val log: (String) -> Unit,
     private val admit: (McpServer.Dispatch.Call) -> PhoneCallWork = { call -> PhoneCallWork({ call.run() }) },
     private val admitEnd: (McpServer.Dispatch.RunEnd) -> EndWork = { EndWork(it.ack()) {} },
+    private val skillWork: (McpServer.Dispatch.Skills) -> (() -> String) = { request ->
+        { McpServer.error(request.id, McpServer.METHOD_NOT_FOUND, "Skill service unavailable") }
+    },
 ) {
     class EndWork(val reply: String, val finish: () -> Unit)
     @Volatile private var running = false
@@ -49,8 +53,14 @@ class PhoneBridge(
     private var tcp: ServerSocket? = null
     private val open = Collections.synchronizedSet(HashSet<Closeable>())
     private val calls = Executors.newCachedThreadPool { r -> Thread(r, "dsh-phone-call").apply { isDaemon = true } }
+    private val catalogClients = ConcurrentHashMap<Closeable, () -> Unit>()
     private val slots = Semaphore(MAX_CONNECTIONS)
+
     private val authed = AtomicInteger()
+
+    fun toolsChanged() {
+        catalogClients.values.forEach { notify -> calls.execute { runCatching(notify) } }
+    }
 
     @Volatile var endpoint: PhoneGuest.Endpoint? = null
         private set
@@ -206,12 +216,17 @@ class PhoneBridge(
                         output.flush()
                     }
                 }
+                val notify = { if (current(token)) send("""{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}""") }
                 while (current(token)) {
                     val line = readLine(input, MAX_LINE) ?: break
                     if (!current(token)) break
-                    when (val d = server.dispatch(line)) {
+                    when (val d = server.dispatch(line) { catalogClients.putIfAbsent(sock, notify) }) {
                         McpServer.Dispatch.None -> Unit
                         is McpServer.Dispatch.Reply -> send(d.line)
+                        is McpServer.Dispatch.Skills -> {
+                            val work = synchronized(this@PhoneBridge) { if (current(token)) skillWork(d) else null } ?: break
+                            calls.execute { val reply = work(); runCatching { send(reply) } }
+                        }
                         is McpServer.Dispatch.RunEnd -> {
                             val finish = synchronized(this@PhoneBridge) {
                                 if (current(token)) admitEnd(d) else null
@@ -235,6 +250,7 @@ class PhoneBridge(
                 }
             } catch (_: Exception) {
             } finally {
+                catalogClients.remove(sock)
                 open -= sock
                 runCatching { sock.close() }
                 slots.release()

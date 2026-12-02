@@ -27,11 +27,20 @@ import 'sessions_drawer.dart' show sessionSelectionColor, sessionTitle;
 /// "搜索对话" at the top of the sessions drawer. Opens [SessionSearchPage];
 /// picking a result opens that conversation and closes the drawer.
 class SessionSearchBar extends ConsumerWidget {
-  const SessionSearchBar({super.key, required this.onClose, this.padding = const EdgeInsets.fromLTRB(10, 2, 10, 6)});
+  const SessionSearchBar({
+    super.key,
+    required this.onClose,
+    this.padding = const EdgeInsets.fromLTRB(10, 2, 10, 6),
+    this.trailing,
+  });
 
   /// Closes the drawer.
   final VoidCallback onClose;
   final EdgeInsetsGeometry padding;
+
+  /// A key beside the bar, outside it (the list's options when nothing else
+  /// in the drawer has room for them).
+  final Widget? trailing;
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
     final sessionId = await showSessionSearch(context);
@@ -45,37 +54,45 @@ class SessionSearchBar extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final tertiary = DshColors.of(context).textTertiary;
-    return Padding(
-      padding: padding,
-      child: Semantics(
-        button: true,
-        label: l10n.shellSearchChats,
+    final bar = Semantics(
+      button: true,
+      label: l10n.shellSearchChats,
+      onTap: () => _open(context, ref),
+      excludeSemantics: true,
+      child: GlassSurface(
+        tier: GlassTier.pill,
+        stadium: true,
         onTap: () => _open(context, ref),
-        excludeSemantics: true,
-        child: GlassSurface(
-          tier: GlassTier.pill,
-          stadium: true,
-          onTap: () => _open(context, ref),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Row(
-              children: [
-                Icon(AppIcons.search, size: 20, color: tertiary),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    l10n.shellSearchChats,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: tertiary),
-                  ),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Row(
+            children: [
+              Icon(AppIcons.search, size: 20, color: tertiary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  l10n.shellSearchChats,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: tertiary),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: padding,
+      child: trailing == null
+          ? bar
+          : Row(
+              children: [
+                Expanded(child: bar),
+                trailing!,
+              ],
+            ),
     );
   }
 }
@@ -646,8 +663,9 @@ class HighlightedText extends StatelessWidget {
 /// `yyyy/M/d`.
 String searchDateLabel(DateTime at, DateTime now) {
   final local = at.toLocal();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(local.year, local.month, local.day);
+  // Compare calendar dates on a fixed-length day axis, including across DST.
+  final today = DateTime.utc(now.year, now.month, now.day);
+  final day = DateTime.utc(local.year, local.month, local.day);
   final diff = today.difference(day).inDays;
   if (diff <= 0) return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   if (diff == 1) return appL10n.commonYesterday;

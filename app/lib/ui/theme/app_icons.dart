@@ -108,6 +108,11 @@ abstract final class AppIcons {
   static const save = DshGlyphs.downloadSimple;
   static const preview = DshGlyphs.eye;
 
+  /// An SVG preview's backdrop: light, dark, checkered.
+  static const previewBackdrop = DshGlyphs.circleHalf;
+  static const skipBack = DshGlyphs.arrowCounterClockwise;
+  static const skipForward = DshGlyphs.arrowClockwise;
+
   /// 操作完成的回执:已复制、已保存。
   static const done = DshGlyphs.check;
 
@@ -290,6 +295,11 @@ abstract final class AppIcons {
   static const file = DshGlyphs.file;
   static const fileNew = DshGlyphs.filePlus;
   static const diff = DshGlyphs.gitDiff;
+
+  /// 工作区分支的 PR（侧栏信息）：开着、草稿、已关闭用它，靠颜色分；已合并用
+  /// [pullRequestMerged]。
+  static const pullRequest = DshGlyphs.gitPullRequest;
+  static const pullRequestMerged = DshGlyphs.gitMerge;
   static const pdf = DshGlyphs.filePdf;
   static const image = DshGlyphs.image;
   static const videoFile = DshGlyphs.fileVideo;

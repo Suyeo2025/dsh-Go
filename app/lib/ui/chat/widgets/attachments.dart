@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../media/gallery.dart' show imageProviderBytes;
 import '../../../state/attachments.dart';
@@ -47,7 +48,7 @@ class AttachButton extends StatelessWidget {
           onTap: onPressed == null
               ? null
               : () {
-                  HapticFeedback.selectionClick();
+                  Feel.tick();
                   onPressed!();
                 },
           radius: 20,
@@ -318,7 +319,7 @@ class _SessionImage extends ConsumerWidget {
         size: box,
         aspect: aspect,
         heroTag: tag,
-        image: MemoryImage(value),
+        image: sessionThumbnail(value, ((box?.width ?? _singleMax) * MediaQuery.devicePixelRatioOf(context)).round()),
         onTap: open,
         onLongPress: () =>
             showImageActions(context, image: MemoryImage(value), load: () async => value, name: attachment.name),

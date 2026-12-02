@@ -113,6 +113,9 @@ void main() {
       await _pump(tester, HomeShell(chatBuilder: (_) => const SizedBox.expand(), initiallyOpen: true), _live(host));
       expect(find.text('置顶'), findsNothing);
 
+      // 正在发生 and the layout switch push the last row under the footer.
+      await tester.drag(find.text('写一篇 proot 入门'), const Offset(0, -300));
+      await _settle(tester);
       await tester.longPress(find.text('DeepSeek API 计费怎么算'));
       await _settle(tester);
       await tester.tap(find.text('置顶'));
@@ -136,7 +139,7 @@ void main() {
         sessionsProvider.overrideWith(() => FakeSessions(sampleSessions())),
       ]);
       expect(find.text('全部对话'), findsNothing);
-      expect(tester.getSize(find.byType(WorkspaceSwitcher)).height, 0);
+      expect(find.byType(WorkspaceSwitcher), findsNothing);
     });
   });
 

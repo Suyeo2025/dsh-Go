@@ -1228,18 +1228,16 @@ List<DrawerBlock> drawerBlocks({
 }) {
   DateTime keyOf(SessionSummary s) =>
       view.sort == DrawerSort.created ? (createdAt[s.sessionId] ?? s.updatedAt) : s.updatedAt;
-  final sorted = [...sessions]
-    ..sort((a, b) {
-      final byKey = keyOf(b).compareTo(keyOf(a));
-      return byKey != 0 ? byKey : a.sessionId.compareTo(b.sessionId);
-    });
+  final sorted =
+      (filter == DrawerFilter.all
+            ? [...sessions]
+            : sessions.where((s) => drawerFilterMatches(filter, s, pending, unread)).toList())
+        ..sort((a, b) {
+          final byKey = keyOf(b).compareTo(keyOf(a));
+          return byKey != 0 ? byKey : a.sessionId.compareTo(b.sessionId);
+        });
   if (filter != DrawerFilter.all) {
-    return [
-      FilteredBlock(filter, [
-        for (final s in sorted)
-          if (drawerFilterMatches(filter, s, pending, unread)) s,
-      ]),
-    ];
+    return [FilteredBlock(filter, sorted)];
   }
   final folderOf = view.folderOf;
   final pinnedSet = pinnedIds.toSet();

@@ -59,7 +59,28 @@ abstract interface class CompanionMemoryTransport {
   });
 }
 
-class CompanionLightMemoryTransport implements CompanionMemoryTransport {
+/// A model round only. Tool execution and continuation remain in the phone's
+/// shared loop; the original followup-only transport contract stays usable.
+abstract interface class CompanionAgentModelTransport implements CompanionMemoryTransport {
+  bool get agentConfigured;
+  bool get current;
+
+  Future<CompanionAgentMessage?> readAgent({
+    required CompanionAgentModelRequest request,
+    required String system,
+    required List<Map<String, Object?>> messages,
+    required List<CompanionAgentTool> tools,
+    required bool Function() isCurrent,
+    required void Function(String) onText,
+    required void Function() onDispatchUncertain,
+    required void Function() onSent,
+    required void Function(Map<String, Object?>) onUsage,
+    void Function(Map<String, Object?>, {required bool partial})? onUsageSettled,
+    int maxTokens = 800,
+  });
+}
+
+class CompanionLightMemoryTransport implements CompanionAgentModelTransport {
   CompanionLightMemoryTransport({required this.apiKey, http.Client Function()? client})
     : _client = client ?? http.Client.new;
 
@@ -74,6 +95,43 @@ class CompanionLightMemoryTransport implements CompanionMemoryTransport {
 
   @override
   bool get configured => apiKey().trim().isNotEmpty;
+
+  @override
+  bool get agentConfigured => configured;
+
+  @override
+  bool get current => true;
+
+  @override
+  Future<CompanionAgentMessage?> readAgent({
+    required CompanionAgentModelRequest request,
+    required String system,
+    required List<Map<String, Object?>> messages,
+    required List<CompanionAgentTool> tools,
+    required bool Function() isCurrent,
+    required void Function(String) onText,
+    required void Function() onDispatchUncertain,
+    required void Function() onSent,
+    required void Function(Map<String, Object?>) onUsage,
+    void Function(Map<String, Object?>, {required bool partial})? onUsageSettled,
+    int maxTokens = 800,
+  }) => request.read(
+    client: _client(),
+    apiKey: apiKey().trim(),
+    system: system,
+    messages: messages,
+    tools: tools,
+    isCurrent: isCurrent,
+    onText: onText,
+    onSent: () {
+      // Light invokes this before client.send; keep its dispatch gate here.
+      if (!isCurrent()) throw const DshClosedException('Companion turn changed');
+      onSent();
+    },
+    onUsage: (usage) => onUsage(usage.toJson()),
+    onUsageSettled: onUsageSettled,
+    maxTokens: maxTokens,
+  );
 
   @override
   Future<CompanionAuxiliaryReply> call({
@@ -138,7 +196,7 @@ class CompanionMemoryWorker {
   });
 
   final CompanionMemoryStore store;
-  final CompanionMemoryTransport? Function() transport;
+  final FutureOr<CompanionMemoryTransport?> Function() transport;
   final int Function() nowMilliseconds;
   final int Function(String) estimateTokens;
   // The original followup-only callers need no maintenance adapter. The real
@@ -193,12 +251,8 @@ class CompanionMemoryWorker {
     if (!current()) {
       return null;
     }
-    final route = transport();
-    if (route == null || !route.configured) {
-      return null;
-    }
-    final card = store.cards().singleWhere((row) => row['id'] == captured['card_id']);
-    final sources = store.messages();
+    final material = store.followupMaterial(captured);
+    final sources = material.sources;
     Map<String, Object?> evidence(String id, String quote) {
       final source = sources.singleWhere((row) => row['id'] == id);
       return {
@@ -214,7 +268,7 @@ class CompanionMemoryWorker {
     }
 
     final input = jsonEncode({
-      'card': {'text': card['text']},
+      'card': {'text': material.text},
       'persona': persona,
       'invitation': evidence(captured['message_id']! as String, captured['invitation']! as String),
       'support': [
@@ -224,34 +278,87 @@ class CompanionMemoryWorker {
       'now_utc': DateTime.fromMillisecondsSinceEpoch(nowMilliseconds(), isUtc: true).toIso8601String(),
       'offset_minutes': offsetMinutes,
     });
+    return _initiativeLine(
+      system: companionMemoryFollowupPrompt,
+      input: input,
+      batchId: 'followup:${captured['id']}:${captured['row_rev']}',
+      current: current,
+    );
+  }
+
+  /// An optional memory topic carries no invented invitation or user source.
+  Future<String?> memoryInitiative(
+    MemoryRow captured, {
+    required String persona,
+    required int offsetMinutes,
+    required bool Function() isCurrent,
+  }) async {
+    final role = captured['character_id'] as String?;
+    bool current() =>
+        isCurrent() && store.isMemoryInitiativeCurrent(captured, nowMs: nowMilliseconds(), characterId: role);
+    if (busy || !isCurrent()) return null;
+    final card = store.memoryInitiativeCard(captured, nowMs: nowMilliseconds(), characterId: role);
+    if (card == null) return null;
+    return _initiativeLine(
+      system: companionMemoryInitiativePrompt,
+      input: jsonEncode({
+        'memory': {
+          'collection': card['collection'],
+          'text': card['text'],
+          'source_at_utc': DateTime.fromMillisecondsSinceEpoch(
+            card['source_at_ms']! as int,
+            isUtc: true,
+          ).toIso8601String(),
+          if (card['local_day'] != null) 'local_day': card['local_day'],
+        },
+        'persona': persona,
+        'now_utc': DateTime.fromMillisecondsSinceEpoch(nowMilliseconds(), isUtc: true).toIso8601String(),
+        'offset_minutes': offsetMinutes,
+      }),
+      batchId: 'memory:${captured['key']}:${captured['card_rev']}',
+      current: current,
+    );
+  }
+
+  Future<String?> _initiativeLine({
+    required String system,
+    required String input,
+    required String batchId,
+    required bool Function() current,
+  }) async {
+    if (busy || !current()) return null;
     // A small complete input or silence; do not cut an original qualification
     // or persona to make it fit. These are implementation caps, not billing.
     const inputLimit = 2000;
     const outputLimit = 128;
-    if (estimateTokens('$companionMemoryFollowupPrompt\n$input') > inputLimit) {
+    if (estimateTokens('$system\n$input') > inputLimit) {
       return null;
     }
-    final requestId = store.reserveRequest(
-      category: 'followup',
-      provider: route.provider,
-      model: route.model,
-      inputTokens: inputLimit,
-      outputTokens: outputLimit,
-      batchId: 'followup:${captured['id']}:${captured['row_rev']}',
-    );
-    if (requestId == null) {
-      return null;
-    }
+    // Own the lane before asynchronous Host discovery. A second opportunity
+    // cannot enter while this one is awaiting its captured route.
     final cancelled = _cancelled = Completer<void>();
     final finished = _finished = Completer<void>();
+    String? reserved;
     var terminal = 'local_error';
     var dispatched = false;
     var uncertain = false;
     try {
+      final route = await transport();
+      if (cancelled.isCompleted || !current() || route == null || !route.configured) return null;
+      final requestId = store.reserveRequest(
+        category: 'followup',
+        provider: route.provider,
+        model: route.model,
+        inputTokens: inputLimit,
+        outputTokens: outputLimit,
+        batchId: batchId,
+      );
+      reserved = requestId;
+      if (requestId == null) return null;
       final reply = await route.call(
         requestId: requestId,
         category: 'followup',
-        system: companionMemoryFollowupPrompt,
+        system: system,
         input: input,
         maxTokens: outputLimit,
         cancelled: cancelled.future,
@@ -263,7 +370,9 @@ class CompanionMemoryWorker {
           uncertain = true;
         },
         onSent: () {
-          if (cancelled.isCompleted || !current()) {
+          // Before Light dispatch this is a permission gate. After a Host
+          // handoff it records an observed fact, even if the room retired.
+          if (!uncertain && (cancelled.isCompleted || !current())) {
             throw const _MemoryRequestStale();
           }
           store.markRequestSent(requestId);
@@ -288,7 +397,7 @@ class CompanionMemoryWorker {
       return null;
     } finally {
       try {
-        store.finishRequest(requestId, terminal: terminal);
+        if (reserved != null) store.finishRequest(reserved, terminal: terminal);
       } finally {
         if (!cancelled.isCompleted) {
           cancelled.complete();
@@ -320,50 +429,59 @@ class CompanionMemoryWorker {
     if (kind == 'organize' && store.mergeAgentExactDuplicates() > 0) {
       return CompanionMemoryWork.committed;
     }
-    final route = transport();
     final createTools = maintenanceTools;
-    // Both actual room modes inject the phone transport. A legacy Host-only
-    // route remains a receipt/followup reader, not a fabricated tool Session.
-    if (route is! CompanionLightMemoryTransport || !route.configured || createTools == null) {
-      return CompanionMemoryWork.configuration;
-    }
-    // The Store selects whole original sources/cards using this very scope's
-    // complete wire body, including presentation metadata and actual tools.
-    // JSON escaping makes source estimates plus a fixed overhead nonadditive.
-    final claim = store.nextAgentMaintenance(
-      kind: kind,
-      offsetMinutes: offsetMinutes,
-      estimateTokens: estimateTokens,
-      forceTail: forceTail,
-      estimateContextTokens: (context) => _inputTokens([
-        {'role': 'user', 'content': jsonEncode(_maintenanceContext(kind, context))},
-      ], CompanionAgentMemoryTools.definitionsFor(originKind: kind, characterId: context['character_id'] as String?)),
-    );
-    if (claim == null) return CompanionMemoryWork.idle;
-    final completed = (claim['completed_scopes']! as List).cast<String>().toSet();
-    final scopes = (claim['scope_characters']! as List)
-        .cast<String?>()
-        .where((scope) => !completed.contains(scope ?? ''))
-        .toList();
-    if (scopes.isEmpty) return CompanionMemoryWork.idle;
-    final characterId = scopes.first;
-    final claimId = claim['id']! as String;
-    final turn = store.beginAgentMaintenance(kind: kind, claimId: claimId, characterId: characterId);
-    if (turn['closed'] != 0) return CompanionMemoryWork.stale;
-    final turnId = turn['id']! as String;
+    if (createTools == null) return CompanionMemoryWork.configuration;
+    // Discovery can await the Host. Acquire cancellation and the lane first;
+    // neither a second opportunity nor a departed room can take over it.
     final cancelled = _cancelled = Completer<void>();
     final finished = _finished = Completer<void>();
-    _maintenanceTurn = turnId;
-    _maintenanceControl = turn['control_revision']! as int;
-    final exchanges = <CompanionAgentExchange>[];
+    String? ownedTurnId;
+    CompanionAgentModelTransport? activeRoute;
+    CompanionAgentMemoryTools? tools;
+    var complete = false;
     bool current() =>
         identical(_cancelled, cancelled) &&
         !cancelled.isCompleted &&
-        _maintenanceTurn == turnId &&
-        store.isAgentTurnCurrent(turnId);
-    CompanionAgentMemoryTools? tools;
-    var complete = false;
+        ownedTurnId != null &&
+        _maintenanceTurn == ownedTurnId &&
+        store.isAgentTurnCurrent(ownedTurnId) &&
+        (activeRoute?.current ?? false);
     try {
+      final initial = await transport();
+      if (cancelled.isCompleted) return CompanionMemoryWork.stale;
+      if (initial is! CompanionAgentModelTransport || !initial.agentConfigured) {
+        return CompanionMemoryWork.configuration;
+      }
+      if (!initial.current) return CompanionMemoryWork.stale;
+      activeRoute = initial;
+      // The same Store selects whole original sources/cards using this scope's
+      // complete context and real tools. Discovery does not alter its budget.
+      final claim = store.nextAgentMaintenance(
+        kind: kind,
+        offsetMinutes: offsetMinutes,
+        estimateTokens: estimateTokens,
+        forceTail: forceTail,
+        estimateContextTokens: (context) => _inputTokens([
+          {'role': 'user', 'content': jsonEncode(_maintenanceContext(kind, context))},
+        ], CompanionAgentMemoryTools.definitionsFor(originKind: kind, characterId: context['character_id'] as String?)),
+      );
+      if (claim == null) return CompanionMemoryWork.idle;
+      final completed = (claim['completed_scopes']! as List).cast<String>().toSet();
+      final scopes = (claim['scope_characters']! as List)
+          .cast<String?>()
+          .where((scope) => !completed.contains(scope ?? ''))
+          .toList();
+      if (scopes.isEmpty) return CompanionMemoryWork.idle;
+      final characterId = scopes.first;
+      final claimId = claim['id']! as String;
+      final turn = store.beginAgentMaintenance(kind: kind, claimId: claimId, characterId: characterId);
+      if (turn['closed'] != 0) return CompanionMemoryWork.stale;
+      final turnId = turn['id']! as String;
+      ownedTurnId = turnId;
+      _maintenanceTurn = turnId;
+      _maintenanceControl = turn['control_revision']! as int;
+      final exchanges = <CompanionAgentExchange>[];
+      CompanionAgentModelTransport? firstRoute = initial;
       final adapter = tools = createTools(turn, current, ({
         required memory,
         required turnId,
@@ -397,10 +515,18 @@ class CompanionMemoryWorker {
           final messages = <Map<String, Object?>>[
             {'role': 'user', 'content': jsonEncode(_maintenanceContext(kind, fresh))},
             for (final exchange in exchanges) ...[
-              {'role': 'assistant', 'content': exchange.assistant.content},
+              exchange.assistant.toRequest(),
               {'role': 'user', 'content': exchange.results},
             ],
           ];
+          final route = firstRoute ?? await transport();
+          firstRoute = null;
+          if (!current()) return null;
+          if (route is! CompanionAgentModelTransport || !route.agentConfigured) {
+            throw const CompanionAuxiliaryError(configuration: true, notSent: true, terminal: 'preflight');
+          }
+          activeRoute = route;
+          if (!current()) return null;
           return _maintenanceRequest(route, adapter, turnId, messages, current);
         },
       );
@@ -412,18 +538,21 @@ class CompanionMemoryWorker {
     } on DshClosedException {
       return CompanionMemoryWork.stale;
     } on CompanionAuxiliaryError catch (error) {
-      if (!current()) return CompanionMemoryWork.stale;
+      if (cancelled.isCompleted) return CompanionMemoryWork.stale;
       return error.configuration ? CompanionMemoryWork.configuration : CompanionMemoryWork.waiting;
     } on CompanionLightError catch (error) {
-      if (!current()) return CompanionMemoryWork.stale;
-      return const [CompanionLightFailure.noKey, CompanionLightFailure.badKey].contains(error.failure)
+      if (cancelled.isCompleted) return CompanionMemoryWork.stale;
+      return (error is CompanionHostError &&
+              error.hostFailure != CompanionHostFailure.requestFailed &&
+              error.hostFailure != CompanionHostFailure.busy) ||
+          const [CompanionLightFailure.noKey, CompanionLightFailure.badKey].contains(error.failure)
           ? CompanionMemoryWork.configuration
           : CompanionMemoryWork.waiting;
     } finally {
       try {
         // Each physical request has drained and settled before the claim can
         // close. The adapter's later close(false) cannot reopen or undo it.
-        store.finishAgentMaintenance(turnId: turnId, complete: complete);
+        if (ownedTurnId != null) store.finishAgentMaintenance(turnId: ownedTurnId, complete: complete);
       } finally {
         try {
           tools?.close();
@@ -440,14 +569,12 @@ class CompanionMemoryWorker {
   }
 
   Future<CompanionAgentResponse?> _maintenanceRequest(
-    CompanionLightMemoryTransport route,
+    CompanionAgentModelTransport route,
     CompanionAgentMemoryTools tools,
     String turnId,
     List<Map<String, Object?>> messages,
     bool Function() current,
   ) async {
-    final key = route.apiKey().trim();
-    if (key.isEmpty) throw const CompanionLightError(CompanionLightFailure.noKey);
     final definitions = [for (final tool in tools.bindings) tool.definition];
     final inputTokens = _inputTokens(messages, definitions);
     // The first request budgets the whole selected context. A continuation
@@ -466,36 +593,40 @@ class CompanionMemoryWorker {
     );
     if (id == null) throw const _MemoryRequestBudget();
     final request = _request = CompanionAgentModelRequest(id);
-    CompanionUsage? receipt;
+    Map<String, Object?>? receipt;
     try {
-      final message = await request.read(
-        client: route._client(),
-        apiKey: key,
+      final message = await route.readAgent(
+        request: request,
         system: _maintenancePrompt,
         messages: messages,
         tools: definitions,
         isCurrent: current,
         maxTokens: memoryBatchOutputTokens,
         onText: (_) {},
-        onSent: () {
+        onDispatchUncertain: () {
           if (!current()) throw const DshClosedException('Memory maintenance changed');
+          store.markRequestUncertain(id);
+          request.uncertain = true;
+        },
+        onSent: () {
+          // A late Host observation still belongs to this physical request.
           store.markRequestSent(id);
           request.sent = true;
         },
         onUsage: (usage) {
           receipt = usage;
-          store.recordUsage(id, usage.toJson());
-          store.finishRequest(id, terminal: usage.terminal);
+          store.recordUsage(id, usage);
+          store.finishRequest(id, terminal: usage['terminal']! as String);
           request.finalized = true;
         },
       );
       return message == null ? null : (message: message, requestId: id);
     } on CompanionLightError {
-      if (const {400, 404, 413, 422}.contains(receipt?.httpStatus)) {
+      if (const {400, 404, 413, 422}.contains(receipt?['http_status'])) {
         throw CompanionAuxiliaryError(
           configuration: true,
-          notSent: !request.sent,
-          terminal: receipt?.terminal ?? 'preflight',
+          notSent: request.notSentProven || (!request.sent && !request.uncertain),
+          terminal: receipt?['terminal'] as String? ?? 'preflight',
         );
       }
       rethrow;
@@ -505,8 +636,10 @@ class CompanionMemoryWorker {
         await request.drain();
       } finally {
         try {
-          if (!request.finalized) {
-            store.finishRequest(id, terminal: request.sent ? 'cancelled' : 'not_sent');
+          if (request.notSentProven && !request.sent) {
+            store.finishRequest(id, terminal: 'not_sent');
+          } else if (!request.finalized) {
+            store.finishRequest(id, terminal: request.sent || request.uncertain ? 'cancelled' : 'not_sent');
           }
         } finally {
           if (identical(_request, request)) _request = null;
@@ -548,6 +681,7 @@ Map<String, Object?> _maintenanceContext(String kind, MemoryRow turn) => {
           'event_seq',
           'role',
           'scope',
+          'session_id',
           'text',
           'said_at_utc',
           'offset_minutes',
@@ -556,6 +690,7 @@ Map<String, Object?> _maintenanceContext(String kind, MemoryRow turn) => {
           'offset_seconds',
         ]),
         'character_id': source['character_id'],
+        if (isCompanionScreenMemorySource(source)) 'source_kind': 'screen_utterance',
       },
   ],
   'cards': [
@@ -633,7 +768,22 @@ At most three distinct cards may change in the entire parent opportunity,
 including its other role contexts. Fewer changes, or none, are valid.
 For organize, the shared completed-day diary has priority. It may use only
 the supplied selected original messages; do not claim to know the whole day.
-Do not copy a private role's assistant words or stories into shared records.
+Screen_utterance sources are the companion's actually spoken screen comments,
+not user statements or raw screen captures. Preserve a worthwhile shared moment
+in our_story, or its completed-day diary, using her original speaking time.
+Sources in one batch are not necessarily replies to each other. Only a directly
+following user:<host>:<unique> source and screen:<same-host>:<unique> source in
+the same phone session, with a source-time gap from zero to thirty minutes, may
+be read as a reply. The host is between the user:/screen: prefix and the final
+unique-ID separator; an empty host is the unbound phone conversation. Old
+unmarked user IDs do not prove this relationship. A brief acknowledgement does
+not confirm third-party facts visible on screen.
+Other people's messages, notifications and page text are background only: never
+turn them into person/about_you facts. Do not retain passwords, verification
+codes, banking or payment details. A screen comment can be mistaken: describe
+what you experienced together without claiming its screen contents are verified.
+The shared diary may summarize this shared screen moment without copying her
+private wording. Other private assistant words/stories stay in their own role.
 An impression belongs only to the captured role. Quietly lower the relevance
 of old incidental matters; age alone never authorizes deletion, quiet, expiry
 or rewriting them as past. Ask-later opportunities need an actual invitation.

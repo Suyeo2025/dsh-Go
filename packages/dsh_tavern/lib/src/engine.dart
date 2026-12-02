@@ -806,6 +806,28 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
     if (_characterDetails.length > _detailCacheCapacity) _characterDetails.remove(_characterDetails.keys.first);
   }
 
+  void _cacheCharacterRecord(String id, StoredCharacter stored) =>
+      _cacheCharacterDetail(id, Future.value(_detailCopy(stored)));
+
+  /// [record] as the detail cache keeps it: nothing reads the original
+  /// container from there (exports and edits read their own), so no copy of it.
+  static StoredCharacter _detailCopy(StoredCharacter record) {
+    final card = record.card;
+    return StoredCharacter(
+      id: record.id,
+      card: TavernCard(
+        json: card.json,
+        assets: card.assets,
+        png: card.png,
+        avatar: card.avatar,
+        sourceFormat: card.sourceFormat,
+      ),
+      importedAt: record.importedAt,
+      avatarPath: record.avatarPath,
+      directoryPath: record.directoryPath,
+    );
+  }
+
   Future<StoredCharacter?> _record(String id) {
     if (!CharacterLibrary.isValidId(id)) return Future.value(null);
     final cached = _characterDetails.remove(id);
@@ -816,8 +838,11 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
     late final Future<StoredCharacter?> result;
     result = Future<StoredCharacter?>.sync(() => _library.read(id)).then(
       (record) {
-        if (record == null && identical(_characterDetails[id], result)) _characterDetails.remove(id);
-        return record;
+        if (record == null) {
+          if (identical(_characterDetails[id], result)) _characterDetails.remove(id);
+          return null;
+        }
+        return _detailCopy(record);
       },
       onError: (Object error, StackTrace stack) {
         if (identical(_characterDetails[id], result)) _characterDetails.remove(id);
@@ -924,7 +949,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
     return _libraryOperation(() async {
       final stored = await _library.updateFields(characterId, patch);
       _characterCache = null;
-      _cacheCharacterDetail(characterId, Future.value(stored));
+      _cacheCharacterRecord(characterId, stored);
       _notifyLists();
       final stats = _store.characterChatStats()[characterId];
       return stored.toCharacter(chatCount: stats?.count ?? 0, lastChatAt: stats?.lastAt);
@@ -963,7 +988,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
     return _libraryOperation(() async {
       final stored = await save();
       _characterCache = null;
-      _cacheCharacterDetail(characterId, Future.value(stored));
+      _cacheCharacterRecord(characterId, stored);
       _notifyLists();
       final stats = _store.characterChatStats()[characterId];
       return stored.toCharacter(chatCount: stats?.count ?? 0, lastChatAt: stats?.lastAt);
@@ -1178,7 +1203,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
       },
     );
     _characterCache = null;
-    _cacheCharacterDetail(stored.id, Future.value(stored));
+    _cacheCharacterRecord(stored.id, stored);
     _notifyLists();
     return stored.toCharacter(regexDiagnostics: diagnostics);
   });
@@ -3591,15 +3616,18 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
   }
 
   @override
-  Future<void> selectSibling(String chatId, String nodeId, int index) => _operation(() async {
+  Future<void> selectSibling(String chatId, String nodeId, [int? index]) => _operation(() async {
     String? previous;
     late String selected;
+    late int swipeId;
     await _withMutation(chatId, () {
       _store.transaction(() {
-        final parent = _store.node(chatId, nodeId).message.parentId;
+        final target = _store.node(chatId, nodeId).message;
+        final parent = target.parentId;
+        swipeId = index ?? target.siblingIndex;
         previous = parent == null ? _store.chat(chatId).selectedRootId : _store.node(chatId, parent).selectedChildId;
-        _store.selectSibling(chatId, nodeId, index);
-        selected = _store.children(chatId, parent)[index].message.nodeId;
+        _store.selectSibling(chatId, nodeId, swipeId);
+        selected = index == null ? nodeId : _store.children(chatId, parent)[swipeId].message.nodeId;
         _restoreVariables(chatId);
       });
       _liveVariables.remove(chatId);
@@ -3612,7 +3640,7 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
         {
           'oldRef': previous == null ? null : {'chatId': chatId, 'nodeId': previous},
           'newRef': {'chatId': chatId, 'nodeId': selected},
-          'swipeId': index,
+          'swipeId': swipeId,
         },
       ],
     );
@@ -5118,7 +5146,9 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
       }),
     );
     StreamSubscription<({ModelDelta delta, String? text})>? subscription;
-    final requestCancellation = _gameplayRequestCancellation(this, turn.gameplayAdmission, turn.cancellation);
+    final requestCancellation = _ModelRequestCancellation(
+      _gameplayRequestCancellation(this, turn.gameplayAdmission, turn.cancellation),
+    );
     final requestContext = request == null && turn.spreset == null
         ? null
         : ModelRequestContext(
@@ -5292,6 +5322,9 @@ class TavernEngine implements Tavern, TavernSPresetLogApi, TavernSPresetPageLife
       );
       _adoptPromptWindow(turn);
       await completed.future;
+    } catch (_) {
+      requestCancellation.cancel();
+      rethrow;
     } finally {
       requestContext?.closeObservations();
       turn.flushTimer?.cancel();
@@ -5999,6 +6032,26 @@ class _NativeGlobals extends MapBase<String, Object?> {
     } else {
       values.remove(write.key);
     }
+  }
+}
+
+// Aborting a failed response must not mark its whole turn as stopped.
+final class _ModelRequestCancellation extends ModelCancellation {
+  _ModelRequestCancellation(this.parent);
+
+  final ModelCancellation parent;
+  late final Future<void> _whenCancelled = Future.any([parent.whenCancelled, super.whenCancelled]);
+
+  @override
+  bool get isCancelled => parent.isCancelled || super.isCancelled;
+
+  @override
+  Future<void> get whenCancelled => _whenCancelled;
+
+  @override
+  void check() {
+    super.check();
+    parent.check();
   }
 }
 

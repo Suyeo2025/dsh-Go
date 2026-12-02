@@ -50,6 +50,7 @@ final class DshPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
       IOSCompanionWidget(messenger: messenger),
       LauncherIconChannel(messenger: messenger),
       PerformanceChannel(messenger: messenger),
+      FeelChannel(messenger: messenger),
       DiagnosticsChannel(messenger: messenger),
       UsageChannel(messenger: messenger),
       LaunchChannel(messenger: messenger),

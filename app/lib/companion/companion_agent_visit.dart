@@ -6,8 +6,20 @@ const _agentRetryClosed = DshRemoteException(
   {'status': 409},
 );
 
+// Phone steps never become tasks, so 交代的事 has nothing to show for them:
+// the phone itself is where to look, and asking again simply starts over.
+const _phoneRunStopped = DshRemoteException(
+  'companion/phone-run-stopped',
+  'The phone work stopped partway; check the phone before asking again.',
+  {'status': 409},
+);
+
 /// Window facts and immediate presentation effects. No BuildContext or
 /// WidgetRef crosses this port; the Page still owns its actual routes.
+abstract interface class CompanionFallbackUi {
+  void continuedOnPhone(String sourceId);
+}
+
 abstract interface class CompanionAgentRoomUi {
   bool get mounted;
   bool get stageReady;
@@ -36,30 +48,49 @@ class CompanionAgentAttachment {
   final _CompanionAgentWindow _window;
 
   bool get isAttached => _window.current(_visit);
-  bool get preparing => _visit.preparing;
+  bool get preparing => _visit.preparing || _visit.clearing;
   bool get running => _visit.run?.running ?? false;
+  // Retained API: local task speech has no model preparation.
+  String? get preparingSignalId => null;
   String get text => _visit.run?.text ?? '';
+  bool get waitingForOwner => running && _visit.run!.waitingForOwner;
   String? get pendingText {
     final request = _visit.run?.request;
     return request != null && !request.saved && request.text.isNotEmpty ? request.text : null;
   }
 
   String? get replyId => _visit.run?.replyId;
+  int get phoneSteps => _visit.run?.phoneSteps ?? 0;
   Object? get error {
     final run = _visit.run;
     // Only a turn that already ran a tool is closed: retrying it could repeat
     // the tool's effect. A dropped stream with words only is an ordinary failure.
     if (run != null && run.error != null && run.toolDispatchStarted) {
-      return _agentRetryClosed;
+      return run.onlyPhoneSteps ? _phoneRunStopped : _agentRetryClosed;
     }
     return run?.error;
   }
 
   CompanionMemoryOwner? get memory => _visit.memory;
   String? get characterId => _visit.characterId;
-  MemoryRow? get affinity {
-    final role = _visit.characterId;
-    return !_visit.active || role == null ? null : _visit.memory?.store.companionAffinity(characterId: role);
+  ({int tier, Object? settledDay})? get affinity => _visit.displayAffinity;
+
+  CompanionPendingRawErase? get pendingRawErase => isAttached ? _visit.pendingRawErase : null;
+
+  /// Call only after the actual card or notification actions were provided.
+  CompanionRawEraseResult markRawEraseOffered(String id) {
+    if (!isAttached) throw const DshClosedException('Companion window closed');
+    return _visit.markRawEraseOffered(id);
+  }
+
+  CompanionRawEraseResult confirmRawErase(String id) {
+    if (!isAttached) throw const DshClosedException('Companion window closed');
+    return _visit.confirmRawErase(id);
+  }
+
+  CompanionRawEraseResult declineRawErase(String id) {
+    if (!isAttached) throw const DshClosedException('Companion window closed');
+    return _visit.declineRawErase(id);
   }
 
   CompanionSnapshot? get vitals => _visit.snapshot;
@@ -71,9 +102,17 @@ class CompanionAgentAttachment {
 
   Future<CompanionMemoryOwner> openMemory() =>
       isAttached ? _visit.openMemory() : Future.error(const DshClosedException('Companion window closed'));
-  Future<void> submit(String raw) async {
+  Future<void> submit(String raw, {String? assistantPage, bool returnToApp = false, bool voiceCall = false}) async {
     if (isAttached) {
-      await _visit.submit(raw, origin: _window.ui, handoff: _window.mapHandoff, originCurrent: () => isAttached);
+      await _visit.submit(
+        raw,
+        inputWindow: voiceCall ? 'voice' : 'room',
+        origin: _window.ui,
+        handoff: _window.mapHandoff,
+        originCurrent: () => isAttached,
+        assistantPage: assistantPage,
+        returnToApp: returnToApp,
+      );
     }
   }
 
@@ -105,9 +144,28 @@ class CompanionAgentAttachment {
     if (isAttached) _visit.acted();
   }
 
+  void offerTaskSignal(
+    CompanionSignalSpeech speech, {
+    required String language,
+    required bool Function() isCurrent,
+    required bool Function(CompanionInitiativeDisplay, String) present,
+  }) {
+    if (!isAttached) return;
+    _visit._offerTaskSignal(
+      speech,
+      target: _window.ui,
+      recipientCurrent: () => isAttached,
+      signalCurrent: isCurrent,
+      present: present,
+    );
+  }
+
   Map<String, ({int start, int end})> get pendingReplyRanges {
     if (!isAttached) return const {};
-    return Map<String, ({int start, int end})>.unmodifiable(_visit.run?.unpresentedReplies ?? const {});
+    return Map<String, ({int start, int end})>.unmodifiable({
+      ...?_visit.run?.unpresentedReplies,
+      ...?_visit.notices?.presentationRanges(_visit.run),
+    });
   }
 
   void presentedReply(String replyId, String text, {required Set<String> sourceIds}) {
@@ -125,25 +183,61 @@ class CompanionAgentResident {
   CompanionAgentResident._(this._visit, this._ui);
   final _CompanionAgentVisit _visit;
   final CompanionAgentRoomUi _ui;
+  CompanionMoves get moves => _visit.moves;
   bool get active => _visit.active && identical(_visit.residentUi, _ui);
   CompanionMemoryOwner? get memory => active ? _visit.memory : null;
   String? get characterId => active ? _visit.characterId : null;
+  CompanionPendingRawErase? get pendingRawErase => active ? _visit.pendingRawErase : null;
+
+  /// Notification and float actions share the room's one Store record.
+  CompanionRawEraseResult markRawEraseOffered(String id) {
+    if (!active) throw const DshClosedException('Companion resident closed');
+    return _visit.markRawEraseOffered(id);
+  }
+
+  CompanionRawEraseResult confirmRawErase(String id) {
+    if (!active) throw const DshClosedException('Companion resident closed');
+    return _visit.confirmRawErase(id);
+  }
+
+  CompanionRawEraseResult declineRawErase(String id) {
+    if (!active) throw const DshClosedException('Companion resident closed');
+    return _visit.declineRawErase(id);
+  }
+
   bool get ownsCurrentRun => active && identical(_visit.runOrigin, _ui) && identical(_visit.run, _visit.agent._run);
 
-  /// The floating composer reads the same role/cutoff-filtered transcript.
-  /// It keeps no second message list or cold replay queue.
+  /// Her room is open (even behind another app): it reads her words aloud then.
+  bool get roomOpen => _visit.window != null;
+
+  Future<bool> deliverReply(String replyId, String text, Future<bool> Function(int? noticeEpoch) deliver) {
+    final run = _visit.run;
+    if (!active || run == null || !identical(run, _visit.agent._run) || run.replyId != replyId) {
+      return Future.value(false);
+    }
+    final notices = _visit.notices;
+    if (notices != null) return notices.deliverReply(run, text, deliver);
+    return run.externalNoticeContent ? Future.value(false) : deliver(null);
+  }
+
+  /// Retained API: local task speech has no model preparation.
+  String? get preparingSignalId => null;
+
+  /// The floating chat reads the same role/cutoff-filtered transcript, her
+  /// screen lines included. It keeps no second message list or cold replay queue.
   List<MemoryRow> get recentMessages {
     final owner = memory;
     if (owner == null) return const [];
-    return owner.store.modelMessages(sessionId: owner.store.lightSessionId, characterId: characterId, limit: 3);
+    return owner.store.modelMessages(sessionId: owner.store.lightSessionId, characterId: characterId, limit: 40);
   }
 
   Future<CompanionMemoryOwner> openMemory() =>
       active ? _visit.openMemory() : Future.error(const DshClosedException('Companion resident closed'));
-  Future<void> submit(String raw, {void Function(MemoryRow)? onCommitted}) async {
+  Future<void> submit(String raw, {bool fromFloat = false, void Function(MemoryRow)? onCommitted}) async {
     if (active) {
       await _visit.submit(
         raw,
+        inputWindow: fromFloat ? 'floating' : 'notification',
         origin: _ui,
         handoff: _visit.residentMapHandoff!,
         originCurrent: () => active,
@@ -186,6 +280,11 @@ class _CompanionAgentVisit {
       ref.listen(activeConnectionProvider.select((value) => value.value?.client), (_, _) => connectionChanged()).close,
     );
     subscriptions.add(ref.listen(companionModeProvider, (_, _) => connectionChanged()).close);
+    subscriptions.add(
+      ref.listen(settingsProvider.select((value) => value.apiKey), (_, _) => notices?.invalidate()).close,
+    );
+    subscriptions.add(ref.listen(companionPersonaProvider, (_, _) => notices?.invalidate()).close);
+    subscriptions.add(ref.listen(companionNameProvider, (_, _) => notices?.invalidate()).close);
     _schedulePeriodicWork();
   }
 
@@ -213,11 +312,30 @@ class _CompanionAgentVisit {
   String? characterId;
   _CompanionPresence? presence;
   int? affinitySettledDay;
+  ({CompanionMemoryOwner owner, String role, ({int tier, Object? settledDay}) display})? _affinityDisplay;
+
+  ({int tier, Object? settledDay})? get displayAffinity {
+    final owner = memory;
+    final role = characterId;
+    if (!active || owner == null || role == null) return null;
+    final cached = _affinityDisplay;
+    if (cached != null && identical(cached.owner, owner) && cached.role == role) return cached.display;
+    final row = owner.store.companionAffinity(characterId: role);
+    final display = (tier: row?['tier'] as int? ?? 0, settledDay: row?['settled_through_day']);
+    _affinityDisplay = (owner: owner, role: role, display: display);
+    return display;
+  }
+
   HostRef boundHost;
   DshClient? boundClient;
   late bool boundLight;
   bool closed = false;
   bool preparing = false;
+
+  /// 清空对话 in progress: nothing new is taken until it is done, or its run
+  /// would be dropped along with the old conversation's.
+  ({int epoch, Future<void> work})? clearingNow;
+  bool get clearing => clearingNow != null;
   bool entered = false;
   CompanionInitiativeRoom? enteredRoom;
   int epoch = 0;
@@ -226,18 +344,26 @@ class _CompanionAgentVisit {
   CompanionMemoryOwner? memory;
   Future<CompanionMemoryOwner>? opening;
   MemoryRow? retrySource;
+  // An uncertain Host request may be repeated only on that same session under
+  // the same request id. A phone fallback stays on its original phone route.
+  ({String sourceId, HostRef host, String sessionId, String requestId,
+    (String?, String?, String?)? model})? hostAttempt;
+  ({String sourceId, String? page})? phoneAttempt;
   CompanionAgentMemoryTools? retryTools;
+  _CompanionFullSession? fullSession;
   CompanionAgentPhoneTools? activePhoneTools;
   CompanionResidentSignals? residentSignals;
+  _VisitNotices? notices;
   _CompanionAgentRun? run;
   Timer? quietTimer;
   Timer? idleTimer;
-  Timer? usageTimer;
   bool _reducedPower = false;
   CompanionKeeper? phone;
   CompanionKeeper? keeper;
   CompanionSnapshot? snapshot;
   Future<void> vitalsQueue = Future.value();
+  ({int epoch, HostRef host, DshClient client, String session})? screenLineScope;
+  Future<void> screenLineTail = Future.value();
   DateTime? lastSpokenAt;
   DateTime? lastClockAt;
   List<CompanionContextEvent> events = const [];
@@ -255,7 +381,24 @@ class _CompanionAgentVisit {
       !agent._disposed &&
       identical(agent._visit, this) &&
       (residentUi != null || (window?.attached == true && window!.ui.mounted));
+
   DateTime? lastUserInteractionAt;
+
+  CompanionPendingRawErase? get pendingRawErase =>
+      active ? memory?.pendingRawErase(this, characterId: characterId) : null;
+
+  CompanionMemoryOwner get _rawEraseOwner {
+    final owner = memory;
+    if (!active || owner == null) throw const DshClosedException('Companion visit closed');
+    return owner;
+  }
+
+  CompanionRawEraseResult markRawEraseOffered(String id) =>
+      _rawEraseOwner.markRawEraseOffered(this, id, characterId: characterId);
+  CompanionRawEraseResult confirmRawErase(String id) =>
+      _rawEraseOwner.confirmRawErase(this, id, characterId: characterId);
+  CompanionRawEraseResult declineRawErase(String id) =>
+      _rawEraseOwner.declineRawErase(this, id, characterId: characterId);
 
   // Only resident-owned periodic work slows down. User input, the current
   // request and its receipt are unchanged; equal state never resets a timer.
@@ -267,15 +410,14 @@ class _CompanionAgentVisit {
 
   void _schedulePeriodicWork() {
     idleTimer?.cancel();
-    usageTimer?.cancel();
     final factor = _reducedPower ? 2 : 1;
     idleTimer = Timer.periodic(Duration(minutes: factor), (_) {
       if (active) {
+        notices?.tick();
         observe(ui.initiativeView);
         unawaited(consolidate());
       }
     });
-    usageTimer = Timer.periodic(Duration(seconds: 15 * factor), (_) => refreshHostUsage());
   }
 
   CompanionAgentAttachment attachWindow(CompanionAgentRoomUi next, CompanionMapHandoff handoff) {
@@ -295,6 +437,9 @@ class _CompanionAgentVisit {
     captured.mapHandoff.close();
     captured.ui.detached();
     if (!identical(window, captured)) return;
+    // This runs inside the Page's dispose: revoke without notifying. The
+    // Visit's own close, or its changed() below, follows right after.
+    if (!replacing) memory?.invalidateRawErase(this, notify: false);
     unawaited(companionMarkSeen(DateTime.now()));
     finishPresence();
     if (identical(enteredRoom, captured.ui.initiativeRoom)) {
@@ -348,13 +493,19 @@ class _CompanionAgentVisit {
     character = next;
     moves = nextMoves;
     if (characterSourceKey == sourceKey) return;
+    memory?.invalidateRawErase(this);
     finishPresence();
     stop(discard: true);
     memory?.cancelWork();
     epoch++;
+    fullSession?.close();
+    fullSession = null;
+    ref.read(companionSessionsProvider.notifier).retirePending();
     characterSourceKey = sourceKey;
     bindCharacter();
+    notices?.invalidate();
     retrySource = null;
+    phoneAttempt = null;
     run = null;
     events = const [];
     lastSpokenAt = null;
@@ -404,12 +555,24 @@ class _CompanionAgentVisit {
   Future<CompanionMemoryOwner> readMemory() async {
     final directory = await root;
     if (!active) throw const DshClosedException('Companion visit closed');
-    final owner = await ref.read(companionMemoryOwnerProvider(directory.absolute.path).future);
+    final provider = companionMemoryOwnerProvider(directory.absolute.path);
+    // A failed open is not kept: the next attempt (a retry) opens again.
+    if (ref.read(provider).hasError) ref.invalidate(provider);
+    final owner = await ref.read(provider.future);
     if (!active) return owner;
     memory = owner;
     bindCharacter();
     controlRevision = owner.store.archive['control_revision']! as int;
     owner.addListener(memoryChanged);
+    // Bind this real Visit before either initialization await can outlive its
+    // window. The Owner's ready gate still postpones all maintenance work.
+    owner.enter(
+      this,
+      transport: () => agent._modelTransport(isCurrent: captureCurrent(), forMemory: true),
+      estimateTokens: estimateCompanionMemoryTokens,
+      characterId: characterId,
+      ready: false,
+    );
     await initiative.attachMemory(owner.store);
     try {
       await owner.migrateLocal();
@@ -417,7 +580,11 @@ class _CompanionAgentVisit {
       // The original migration retries on another visit.
     }
     if (!active) return owner;
-    owner.enter(this, transport: agent._memoryTransport!, estimateTokens: estimateCompanionMemoryTokens);
+    owner.finishOpening(this);
+    if (ref.read(operatingSystemProvider) == 'android') {
+      notices = _VisitNotices(this, owner, ref.read(companionNoticesProvider));
+      unawaited(notices!.start(directory.path));
+    }
     unawaited(ref.read(companionRemindersProvider).recover());
     unawaited(clearWidget());
     unawaited(extract(forceTail: true));
@@ -430,17 +597,23 @@ class _CompanionAgentVisit {
   }
 
   void memoryChanged() {
+    _affinityDisplay = null;
     final owner = memory;
     if (!active || owner == null) return;
     final revision = owner.store.archive['control_revision']! as int;
+    // Validate the fixed plan against committed changes, including an own
+    // later tool or maintenance commit. This projection does not notify.
+    owner.pendingRawErase(this, characterId: characterId);
     if (revision != controlRevision) {
       agent.cancelScreenObservation();
       final maintenance = owner.acceptsMaintenanceControl(this, revision);
       final own = maintenance || (identical(run, agent._run) && agent.acceptsControl(owner, revision));
       controlRevision = revision;
+      notices?.invalidate();
       if (!maintenance) owner.cancelWork();
       quietTimer?.cancel();
       if (!own) {
+        owner.invalidateRawErase(this, notify: false);
         stop(discard: true);
         epoch++;
         keeper = null;
@@ -454,7 +627,7 @@ class _CompanionAgentVisit {
       final background = residentUi;
       if (background != null && !identical(background, foreground)) background.controlChanged(own: own);
       unawaited(clearWidget());
-      unawaited(ref.read(companionSessionsProvider.notifier).forgetAll());
+      ref.read(companionSessionsProvider.notifier).retirePending();
       if (!own && ui.stageReady) unawaited(refreshKeeper());
       queueExtraction();
     }
@@ -501,13 +674,18 @@ class _CompanionAgentVisit {
 
   Future<void> submit(
     String raw, {
+    required String inputWindow,
     required CompanionAgentRoomUi origin,
     required CompanionMapHandoff handoff,
     required bool Function() originCurrent,
     bool replacePreparing = false,
+    String? assistantPage,
+    bool returnToApp = false,
     void Function(MemoryRow)? onCommitted,
   }) async {
-    if (!active || !originCurrent() || raw.trim().isEmpty || (preparing && !replacePreparing)) return;
+    if (!active || clearing || !originCurrent() || raw.trim().isEmpty || (preparing && !replacePreparing)) return;
+    final noticeReply = notices?.replyContext(raw, retrySource: retrySource?['id'] as String?);
+    notices?.invalidate(keepReply: true);
     lastUserInteractionAt = DateTime.now();
     acted();
     memory?.cancelWork();
@@ -519,7 +697,9 @@ class _CompanionAgentVisit {
       inheritedRetry = retryTools;
       retryTools = null;
     }
-    stop();
+    final useSession = !light && noticeReply == null;
+    final sourceHostSession = screenLinePlace.host;
+    stop(cancelSession: !useSession);
     run = null;
     final number = ++submission;
     final visitCurrent = captureCurrent();
@@ -565,6 +745,8 @@ class _CompanionAgentVisit {
         return;
       }
       if (!reuse) {
+        hostAttempt = null;
+        phoneAttempt = null;
         inheritedRetry?.close();
         inheritedRetry = null;
       }
@@ -582,7 +764,7 @@ class _CompanionAgentVisit {
       final source = retrySource = reuse
           ? previous
           : owner.store.submitMessage(
-              id: companionMemoryId(),
+              id: companionUserMessageId(sourceHostSession, companionMemoryId()),
               sessionId: sessionId,
               text: raw,
               saidAtUtc: sourceClock?.utcMs ?? submittedAt.toUtc().millisecondsSinceEpoch,
@@ -613,6 +795,8 @@ class _CompanionAgentVisit {
       final turnContext = CompanionTurnContext(
         Map.unmodifiable({
           ...sampledContext.data,
+          if (noticeReply != null) 'noticeReply': noticeReply.context,
+          'window': inputWindow,
           if (sourceClock != null) 'zoneId': sourceClock.zoneId,
           // A retry's current clock is not when its unchanged words were said.
           if (reuse)
@@ -640,6 +824,7 @@ class _CompanionAgentVisit {
           callMe: persona.callMe,
           tools: true,
           moves: moves.rules(),
+          whale: companionIsWhale(characterSourceKey, character.name),
         ),
       );
       memoryTools = CompanionAgentMemoryTools(
@@ -650,6 +835,7 @@ class _CompanionAgentVisit {
         forgottenNotice: origin.forgottenNotice,
         semanticRecall: (query) => owner.recallIds(
           query,
+          explicitUserInput: source['text']! as String,
           characterId: source['character_id'] as String?,
           isCurrent: () => current() && memoryTools?.isCurrent == true,
         ),
@@ -670,14 +856,16 @@ class _CompanionAgentVisit {
           key: companionHostKey(hostRef),
           client: client,
           isCurrent: hostCurrent,
-          sessionId: client == null ? null : ref.read(companionSessionsProvider.notifier).of(hostRef)?.sessionId,
+          sessionId: client == null ? null : ref.read(companionSessionsProvider.notifier).ofCharacter(hostRef, characterSourceKey)?.sessionId,
           ensureSession: () async {
             if (client == null || !hostCurrent()) throw const DshClosedException('Companion Host changed');
             final binding = await ref
                 .read(companionSessionsProvider.notifier)
-                .ensure(
+                .ensureForCharacter(
+                  characterSourceKey,
                   memoryArchiveId: owner.store.archive['id']! as String,
                   memoryControlRevision: owner.store.archive['control_revision']! as int,
+                  memoryHistoryAfterSeq: owner.store.archive['history_after_seq']! as int,
                 );
             if (!hostCurrent()) throw const DshClosedException('Companion Host changed');
             return binding.sessionId;
@@ -701,6 +889,8 @@ class _CompanionAgentVisit {
         memory: owner,
         source: source,
         turnId: memoryTools.turnId,
+        returnToApp: returnToApp,
+        window: inputWindow == 'voice' ? 'room' : inputWindow,
         isCurrent: () => current() && memoryTools?.isCurrent == true,
         onStep: (text) {
           if (residentUi case final CompanionAgentAmbientUi target when current() && target.presentationAvailable) {
@@ -709,24 +899,62 @@ class _CompanionAgentVisit {
         },
       );
       activePhoneTools = phoneTools;
-      await phoneTools.prepare();
+      final photoTools = CompanionAgentPhotoTools(
+        describe: (image, question) =>
+            agent.describePhoto(owner: owner, image: image, question: question, isCurrent: current),
+      );
+      if (noticeReply?.draftOnly != true) await phoneTools.prepare();
       if (!current()) return;
+      if (noticeReply != null) {
+        await notices?.refresh();
+        if (!current() || notices?.replyCurrent(noticeReply) != true) {
+          throw const DshClosedException('Notice reply context changed');
+        }
+      }
       preparing = false;
+      // Notification replies carry a displayed draft and native confirmation.
+      final notificationWindow = residentUi;
       final work = agent.say(
+        useSession: useSession,
         memory: owner,
         source: source,
         system: system,
         context: turnContext,
-        tools: [...memoryTools.bindings, ...taskTools.bindings, ...phoneTools.bindings],
+        assistantPage: phoneAttempt?.sourceId == source['id'] ? phoneAttempt?.page : assistantPage,
+        tools: noticeReply == null
+            ? [
+                ...memoryTools.bindings,
+                if (useSession && ref.read(androidSystemFeaturesProvider))
+                  companionRecentNoticesTool(
+                    notices: ref.read(companionNoticesProvider),
+                    readSummaries: owner.store.noticeMemories,
+                    isCurrent: current,
+                  ),
+                // The room UI type doesn't declare the notification surface; match it as a pattern.
+                if (useSession && notificationWindow != null && notificationWindow.mounted)
+                  if (notificationWindow case final CompanionAgentNotificationUi window)
+                    companionNotifyTool(
+                      deliver: (id, text) => identical(residentUi, notificationWindow) && notificationWindow.mounted
+                          ? window.deliverFollowup(id: id, text: text)
+                          : Future.value(false),
+                    ),
+                ...taskTools.bindings,
+                ...phoneTools.bindings,
+                if (ref.read(androidSystemFeaturesProvider)) ...photoTools.bindings,
+              ]
+            : noticeReply.draftOnly
+            ? const []
+            : phoneTools.bindings,
         isCurrent: current,
         onSelected: memoryTools.grantSelection,
         onStop: phoneTools.stop,
       );
       submittedRun = run = agent._run;
+      if (submittedRun != null) notices?.bindReply(submittedRun, noticeReply);
       changed();
       await work;
       if (!current() || !identical(run, submittedRun)) return;
-      if (submittedRun!.text.trim().isNotEmpty) {
+      if ((!useSession || submittedRun!.phoneRoute) && submittedRun!.text.trim().isNotEmpty) {
         events = companionConsumeEvents(events, turnContext.eventIds);
         if (turnContext.hasClock) lastClockAt = turnContext.sampledAt;
       }
@@ -734,7 +962,13 @@ class _CompanionAgentVisit {
         // say has returned after its physical request's first cancel drain.
         // No tool callback has entered, so the original clock and budget can
         // survive until a later explicit click in this same live visit.
-        if (submittedRun.toolDispatchStarted) {
+        if (submittedRun.onlyPhoneSteps) {
+          // The person's new message is the go-ahead, the same words included.
+          // A turn that also saved a reminder or memory keeps the closed path
+          // below: a fresh source would commit that a second time.
+          retrySource = null;
+          failed(_phoneRunStopped);
+        } else if (submittedRun.toolDispatchStarted) {
           failed(_agentRetryClosed);
         } else if (memoryTools.isCurrent) {
           // No tool ran, with or without words: retrying reuses the same line.
@@ -745,8 +979,9 @@ class _CompanionAgentVisit {
           retrySource = null;
           failed(error, retry: raw);
         }
-      } else if (submittedRun.text.trim().isNotEmpty || !submittedRun.toolDispatchStarted) {
+      } else if (useSession || submittedRun.text.trim().isNotEmpty || !submittedRun.toolDispatchStarted) {
         retrySource = null;
+        phoneAttempt = null;
       }
       queueExtraction();
     } on Object catch (error) {
@@ -774,12 +1009,13 @@ class _CompanionAgentVisit {
       }
       if (current()) {
         preparing = false;
+        notices?.tick();
         changed();
       }
     }
   }
 
-  void stop({bool discard = false}) {
+  void stop({bool discard = false, bool cancelSession = true}) {
     activePhoneTools?.stop();
     agent.cancelScreenObservation();
     final pendingRetry = retryTools;
@@ -789,18 +1025,76 @@ class _CompanionAgentVisit {
     preparing = false;
     runMapHandoff?.close();
     runMapHandoff = null;
-    if (run != null && identical(run, agent._run)) agent.stop(discard: discard);
+    if (run != null && identical(run, agent._run)) agent.stop(discard: discard, cancelSession: cancelSession);
     changed();
   }
 
+  /// A second 清空 in the same room waits for that one, so the guard is
+  /// let go only when the conversation is really clear.
   Future<void> restart() async {
     if (!active) return;
+    final pending = clearingNow;
+    if (pending != null && pending.epoch == epoch) {
+      await pending.work;
+      return;
+    }
+    final roomEpoch = epoch;
+    late final Future<void> work;
+    work = () async {
+      try {
+        await _clear();
+      } finally {
+        if (identical(clearingNow?.work, work)) {
+          clearingNow = null;
+          changed();
+        }
+      }
+    }();
+    clearingNow = (epoch: roomEpoch, work: work);
+    await work;
+  }
+
+  Future<void> _clear() async {
     stop(discard: true);
     final current = captureCurrent();
     final owner = await openMemory();
     if (!current()) return;
-    owner.store.startLightConversation();
+    fullSession?.close();
+    fullSession = null;
+    final key = characterSourceKey;
+    final sessions = ref.read(companionSessionsProvider.notifier);
+    final host = ref.read(activeHostProvider);
+    bool still() => current() && key == characterSourceKey && ref.read(activeHostProvider) == host;
+    final old = sessions.ofCharacter(host, key)?.sessionId;
+    // Full mode binds her clean session at once, so the room and its main
+    // session entry already point at it; the old one stays on the host, archived.
+    var fresh = false;
+    if (!light && old != null) {
+      try {
+        await sessions.startNewForCharacter(
+          key,
+          memoryArchiveId: owner.store.archive['id']! as String,
+          memoryControlRevision: owner.store.archive['control_revision']! as int,
+          memoryHistoryAfterSeq: owner.store.archive['history_after_seq']! as int,
+          phoneScreenAfterSeq: (owner.store.archive['next_seq']! as int) - 1,
+        );
+        fresh = true;
+      } on DshException {
+        // A new session may already be bound. Otherwise keep the old room and
+        // report the failed restart without claiming a new conversation.
+        fresh = sessions.ofCharacter(host, key)?.sessionId != old;
+        if (!fresh) rethrow;
+      }
+      if (!still()) return;
+    }
+    final clearsLight = light || old == null;
+    if (!fresh) await sessions.forgetCharacter(key);
+    if (!still()) return;
+    // The phone's conversation pointer is shared by every role: clearing her
+    // DSH session leaves the light history (hers and the others') as it was.
+    if (clearsLight) owner.store.startLightConversation();
     retrySource = null;
+    phoneAttempt = null;
     lastSpokenAt = null;
     lastClockAt = null;
     run = null;
@@ -817,6 +1111,88 @@ class _CompanionAgentVisit {
       ...events,
       CompanionContextEvent(id: 'e-${now.microsecondsSinceEpoch}-${++eventSerial}', kind: kind, at: now, detail: note),
     ], now: now);
+  }
+
+  /// Where a screen line of hers goes: the conversation kept on this phone
+  /// and, in full mode, the host one. Read before she says it, as starting
+  /// over may move either meanwhile.
+  CompanionScreenLinePlace get screenLinePlace => (
+    phone: memory?.store.lightSessionId,
+    host: light
+        ? null
+        : ref
+              .read(companionSessionsProvider.notifier)
+              .ofCharacter(ref.read(activeHostProvider), characterSourceKey)
+              ?.sessionId,
+  );
+
+  /// Keep her spoken line on the phone for the floating chat and repeat
+  /// suppression. Full mode also appends the same id to its host conversation;
+  /// a disconnected or older host loses that delivery, without replay.
+  /// [place] is where she was before presentation began.
+  void rememberScreenLine(
+    String line, {
+    required CompanionScreenLinePlace place,
+    required ModelSelection source,
+    String? app,
+    String? scene,
+  }) {
+    final said = companionWithoutMarks(line);
+    final owner = memory;
+    if (owner != null && said.isNotEmpty) {
+      final now = clock();
+      final id = companionScreenLineId(place.host);
+      owner.store.submitMessage(
+        id: id,
+        sessionId: place.phone ?? owner.store.lightSessionId,
+        role: 'assistant',
+        text: said,
+        saidAtUtc: now.wallMs,
+        offsetMinutes: now.offsetMinutes,
+        characterId: characterId,
+      );
+      final client = boundClient;
+      final hostSession = place.host;
+      if (!light && client != null && hostSession != null) {
+        final host = boundHost;
+        final current = captureCurrent();
+        final scope = (epoch: epoch, host: host, client: client, session: hostSession);
+        // The next host delivery waits for this one's receipt, not the UI or
+        // a user turn. A different binding never waits for the old connection.
+        if (screenLineScope != scope) {
+          screenLineScope = scope;
+          screenLineTail = Future.value();
+        }
+        screenLineTail = screenLineTail
+            .then((_) async {
+              if (!current() ||
+                  light ||
+                  boundHost != host ||
+                  !identical(boundClient, client) ||
+                  screenLinePlace.host != hostSession) {
+                return;
+              }
+              await client.appendCompanionScreenLine(
+                sessionId: hostSession,
+                id: id,
+                text: said,
+                saidAtUtc: now.wallMs,
+                source: source,
+              );
+            })
+            .catchError((Object _) {});
+        unawaited(screenLineTail);
+      }
+      owner.changed();
+      queueExtraction();
+    }
+    if (!light) return;
+    final earlier = [for (final event in events) if (event.kind == 'screen') event];
+    if (earlier.length > 2) {
+      final dropped = earlier.sublist(0, earlier.length - 2).toSet();
+      events = [for (final event in events) if (!dropped.contains(event)) event];
+    }
+    remember('screen', companionScreenNote(said, app: app, scene: scene));
   }
 
   Future<CompanionSnapshot?> refreshKeeper() async {
@@ -949,7 +1325,7 @@ class _CompanionAgentVisit {
       enteredRoom = target.initiativeRoom;
       initiative.enter(target.initiativeRoom, deliveredView);
     }
-    requestFollowup(deliveredView, target);
+    if (notices?.offer() != true) requestFollowup(deliveredView, target);
     if (residentUi != null) {
       residentSignals ??= CompanionResidentSignals(
         ref: ref,
@@ -964,7 +1340,7 @@ class _CompanionAgentVisit {
             ref.read(companionSessionFilterProvider)(ref.read(activeHostProvider), session),
         offer: offerResidentSignal,
       );
-      residentSignals!.refresh();
+      residentSignals!.observeRecipient();
     }
   }
 
@@ -1087,16 +1463,28 @@ class _CompanionAgentVisit {
       followupAttempts.clear();
     }
     MemoryRow? opportunity;
+    var fromMemory = false;
     try {
       opportunity = owner.store.nextAgentFollowup(nowMs: now.wallMs, characterId: role, excludedIds: followupAttempts);
+      if (opportunity == null) {
+        // A real invitation has priority. Ordinary shared memories may supply
+        // an optional topic without ever becoming ask_later invitations.
+        opportunity = owner.store.nextMemoryInitiative(
+          nowMs: now.wallMs, offsetMinutes: now.offsetMinutes, characterId: role, excludedKeys: followupAttempts,
+        );
+        fromMemory = true;
+      }
     } on Object {
       return;
     }
     if (opportunity == null) return;
     final captured = opportunity;
+    final attempt = (fromMemory ? captured['key'] : captured['id'])! as String;
     final visitCurrent = captureCurrent();
     final candidate = CompanionInitiativeSignal(
-      id: 'followup:${captured['id']}:${captured['row_rev']}:${captured['control_revision']}',
+      id: fromMemory
+          ? 'memory:$attempt:${captured['card_rev']}:${captured['control_revision']}'
+          : 'followup:${captured['id']}:${captured['row_rev']}:${captured['control_revision']}',
       contextKey: view.contextKey,
       expiresAtMonoMs: now.monoMs + math.min(120000, (captured['expires_at_ms']! as int) - now.wallMs),
     );
@@ -1107,7 +1495,9 @@ class _CompanionAgentVisit {
         !followupRetired &&
         identical(initiativeUi, target) &&
         candidate.contextKey == target.initiativeView.contextKey &&
-        owner.store.isAgentFollowupCurrent(captured, nowMs: clock().wallMs, characterId: role);
+        (fromMemory
+            ? owner.store.isMemoryInitiativeCurrent(captured, nowMs: clock().wallMs, characterId: role)
+            : owner.store.isAgentFollowupCurrent(captured, nowMs: clock().wallMs, characterId: role));
     String? line;
     String? notificationTicket;
     final notify = switch (target) {
@@ -1115,7 +1505,7 @@ class _CompanionAgentVisit {
       _ => null,
     };
     void recordPresented() {
-      if (role == null) return;
+      if (role == null || fromMemory) return;
       try {
         final shown = owner.store.followups().singleWhere((row) => row['id'] == captured['id']);
         if (shown['state'] != 'asked' || shown['presented_at_ms'] is! int) return;
@@ -1136,16 +1526,18 @@ class _CompanionAgentVisit {
       target.initiativeRoom,
       view,
       candidate,
-      followupId: captured['id']! as String,
+      followupId: fromMemory ? null : captured['id']! as String,
+      memoryCandidate: fromMemory ? captured : null,
       isCurrent: current,
       prepare: () async {
         // A failed preparation is skipped for this opportunity, not marked
         // asked. The next observation may consider another eligible card.
-        followupAttempts.add(captured['id']! as String);
+        followupAttempts.add(attempt);
         await ref.read(companionPersonaProvider.notifier).ready;
         if (!current() || !presentable(target.initiativeView)) return false;
         final persona = ref.read(companionPersonaProvider);
-        line = await owner.followup(
+        final wording = fromMemory ? owner.memoryInitiative : owner.followup;
+        line = await wording(
           this,
           captured,
           persona:
@@ -1153,6 +1545,7 @@ class _CompanionAgentVisit {
                 custom: persona.custom,
                 name: ref.read(companionNameProvider) ?? character.name,
                 callMe: persona.callMe,
+                whale: companionIsWhale(characterSourceKey, character.name),
               ) +
               owner.relationshipContext(role, forInitiative: true),
           offsetMinutes: clock().offsetMinutes,
@@ -1168,7 +1561,7 @@ class _CompanionAgentVisit {
       },
       present: (display) {
         if (!current() || line == null || !target.presentFollowup(display, line!)) return false;
-        if (role != null) {
+        if (role != null && !fromMemory) {
           // The initiative owner settles its real shown receipt synchronously
           // after this callback. Record only after that settlement, while the
           // original phone database is still retained.
@@ -1184,7 +1577,7 @@ class _CompanionAgentVisit {
           : (display) async {
               if (!current() || line == null) return false;
               notificationTicket = display.ticket.id;
-              return notify.deliverFollowup(id: 'followup:${captured['id']}', text: line!);
+              return notify.deliverFollowup(id: fromMemory ? 'memory:$attempt' : 'followup:${captured['id']}', text: line!);
             },
       retainDelivery: (future) {
         owner.retainReceipt(
@@ -1206,10 +1599,32 @@ class _CompanionAgentVisit {
 
   void offerResidentSignal(CompanionSignalSpeech speech, bool Function() signalCurrent) {
     final target = residentUi;
+    if (target == null) return;
+    final notify = switch (target) {
+      final CompanionAgentNotificationUi notify => notify,
+      _ => null,
+    };
+    if (notify == null) return;
+    _offerTaskSignal(
+      speech,
+      target: target,
+      recipientCurrent: () => identical(residentUi, target),
+      signalCurrent: signalCurrent,
+      present: (display, text) => false,
+      deliver: (text) => notify.deliverFollowup(id: 'task:${speech.slot.signal.id}', text: text),
+    );
+  }
+
+  void _offerTaskSignal(
+    CompanionSignalSpeech speech, {
+    required CompanionAgentRoomUi target,
+    required bool Function() recipientCurrent,
+    required bool Function() signalCurrent,
+    required bool Function(CompanionInitiativeDisplay, String) present,
+    Future<bool> Function(String)? deliver,
+  }) {
     final owner = memory;
-    if (target == null || owner == null || !active || !identical(initiativeUi, target)) return;
-    if (target is! CompanionAgentNotificationUi) return;
-    final notify = target as CompanionAgentNotificationUi;
+    if (owner == null || !active || !recipientCurrent() || !identical(initiativeUi, target)) return;
     final view = target.initiativeView;
     final candidate = CompanionInitiativeSignal(
       id: speech.id,
@@ -1218,20 +1633,21 @@ class _CompanionAgentVisit {
       nightKey: speech.nightKey,
     );
     final visitCurrent = captureCurrent();
-    bool current() =>
-        visitCurrent() && identical(residentUi, target) && identical(initiativeUi, target) && signalCurrent();
+    bool current() => visitCurrent() && recipientCurrent() && identical(initiativeUi, target) && signalCurrent();
     initiative.requestSignal(
       target.initiativeRoom,
       view,
       candidate,
       isCurrent: current,
-      present: (_) => false,
+      present: (display) => current() && present(display, speech.text),
       hide: (_) {},
       nightCareEnabled: speech.nightCare,
-      deliver: (_) async {
-        if (!current()) return false;
-        return notify.deliverFollowup(id: 'task:${speech.slot.signal.id}', text: speech.text);
-      },
+      deliver: deliver == null
+          ? null
+          : (_) async {
+              if (!current()) return false;
+              return deliver(speech.text);
+            },
       retainDelivery: owner.retainReceipt,
     );
   }
@@ -1242,7 +1658,6 @@ class _CompanionAgentVisit {
     final role = characterId;
     if (!active ||
         owner == null ||
-        role == null ||
         shown == null ||
         shown.discard ||
         !identical(shown.memory, owner) ||
@@ -1251,6 +1666,8 @@ class _CompanionAgentVisit {
         shown.text != text) {
       return;
     }
+    notices?.presentedReply(shown, text, sourceIds);
+    if (role == null) return;
     final at = clock().wallMs;
     for (final id in sourceIds) {
       final range = shown.unpresentedReplies[id];
@@ -1282,11 +1699,16 @@ class _CompanionAgentVisit {
     boundLight = nextLight;
     if (memory case final owner?) unawaited(resumeNotes(owner));
     if (!differs) return;
+    notices?.invalidate();
+    memory?.invalidateRawErase(this);
     stop();
+    memory?.cancelWork();
     epoch++;
     keeper = null;
     snapshot = null;
     vitalsQueue = Future.value();
+    fullSession?.close();
+    fullSession = null;
     ui.connectionChanged();
     unawaited(migrateHostMemory());
     // She arrives at the new keeper as on opening: its state, her greeting,
@@ -1323,6 +1745,8 @@ class _CompanionAgentVisit {
     }
   }
 
+  /// Nothing records new deliveries any more; this only drains rows an older
+  /// build left behind, once per opening or connection change (no timer).
   void refreshHostUsage() {
     final owner = memory;
     final client = ref.read(activeConnectionProvider).value?.client;
@@ -1426,10 +1850,13 @@ class _CompanionAgentVisit {
     window?.attached = false;
     window?.mapHandoff.close();
     oldUi?.detached();
+    notices?.close();
+    notices = null;
     closed = true;
     stop(discard: true);
+    fullSession?.close();
+    fullSession = null;
     idleTimer?.cancel();
-    usageTimer?.cancel();
     quietTimer?.cancel();
     residentSignals?.close();
     residentSignals = null;
@@ -1438,7 +1865,7 @@ class _CompanionAgentVisit {
     }
     subscriptions.clear();
     memory?.removeListener(memoryChanged);
-    memory?.leave(this);
+    memory?.leave(this, characterId: characterId, actualRoomLeave: oldWindow != null);
     if (enteredRoom case final room?) initiative.leave(room);
     enteredRoom = null;
     window = null;
